@@ -7,6 +7,7 @@ import { IconButton, PageSkeleton, cx } from '../components/ui'
 import { pageTransition, ease } from '../lib/motion'
 import { resolvedTheme, timerElapsed, updateSettings, useSettings, useTimer } from '../state/settings'
 import { useCollection } from '../state/store'
+import { useAccount } from '../services/account'
 import { useNow } from '../lib/hooks'
 import { formatClock, formatDate } from '../lib/date'
 
@@ -132,10 +133,12 @@ function ThemeToggle() {
 
 function SidebarFooter() {
   const s = useSettings()
+  const account = useAccount()
+  const where = account.status === 'signed-in' ? 'Synced to your account' : account.status === 'offline' ? 'Offline: saved on this device' : 'Saved on this device'
   return (
     <div className="flex items-center gap-2 pt-3 mt-3 border-t border-line">
       <div className="size-8 rounded-full bg-accent-soft text-accent grid place-items-center text-[13px] font-semibold">{(s.name || 'Y').slice(0, 1).toUpperCase()}</div>
-      <div className="min-w-0 flex-1"><p className="text-[13px] font-medium truncate">{s.name || 'You'}</p><p className="text-[11.5px] text-faint">Saved on this device</p></div>
+      <div className="min-w-0 flex-1"><p className="text-[13px] font-medium truncate">{s.name || 'You'}</p><p className="text-[11.5px] text-faint truncate">{where}</p></div>
       <ThemeToggle />
     </div>
   )

@@ -57,14 +57,23 @@ export const goalsService = {
     : { completed: true, completedAt: new Date().toISOString(), progress: g.target }),
 }
 
-/** Delete a subject and detach it from everything that referenced it. */
+/** Delete a subject and detach it from everything that referenced it. Undo restores the links too. */
 export async function deleteSubject(id: ID) {
-  const detach = async <K extends 'tasks' | 'timetable' | 'events' | 'sessions' | 'goals'>(name: K) => {
-    for (const item of store.get(name) as Array<BaseEntity & { subjectId?: ID }>) if (item.subjectId === id) await repositories[name].update(item.id, { subjectId: undefined } as never)
+  const linked = ['tasks', 'timetable', 'events', 'sessions', 'goals'] as const
+  const was = new Map(linked.map(name => [name, (store.get(name) as Array<BaseEntity & { subjectId?: ID }>).filter(x => x.subjectId === id).map(x => x.id)]))
+  const detach = async (name: (typeof linked)[number]) => {
+    for (const itemId of was.get(name)!) await repositories[name].update(itemId, { subjectId: undefined } as never)
     await store.refresh(name)
   }
-  await Promise.all((['tasks', 'timetable', 'events', 'sessions', 'goals'] as const).map(detach))
-  return subjectsService.remove(id)
+  await Promise.all(linked.map(detach))
+  const undoSubject = await subjectsService.remove(id)
+  return async () => {
+    await undoSubject()
+    await Promise.all(linked.map(async name => {
+      for (const itemId of was.get(name)!) await repositories[name].update(itemId, { subjectId: id } as never).catch(() => undefined)
+      await store.refresh(name)
+    }))
+  }
 }
 
 /** Remove every record that came from the sample data set. */

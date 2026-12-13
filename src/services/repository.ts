@@ -1,5 +1,6 @@
 import type { BaseEntity, CollectionName, Collections, Draft, ID } from '../types'
 import { driver } from './storage'
+import { reportError } from './errors'
 
 /**
  * The data-access contract every collection uses. All methods are async so a remote
@@ -49,12 +50,29 @@ export function localRepository<K extends CollectionName>(name: K): Repository<C
   }
 }
 
-/** One repository per collection. Point these at an API client to go online. */
-export const repositories: { [K in CollectionName]: Repository<Collections[K]> } = {
-  subjects: localRepository('subjects'),
-  tasks: localRepository('tasks'),
-  timetable: localRepository('timetable'),
-  events: localRepository('events'),
-  sessions: localRepository('sessions'),
-  goals: localRepository('goals'),
+type RepositoryMap = { [K in CollectionName]: Repository<Collections[K]> }
+const NAMES: CollectionName[] = ['subjects', 'tasks', 'timetable', 'events', 'sessions', 'goals']
+
+/** This browser's data (guest mode, and the data uploaded on first sign-in). */
+export const localRepositories = Object.fromEntries(NAMES.map(n => [n, localRepository(n)])) as RepositoryMap
+
+let active: RepositoryMap = localRepositories
+
+/** Switch every collection to another backend (e.g. Supabase after sign-in). */
+export function setRepositories(next: RepositoryMap) { active = next }
+
+/** Forwards each call to the active backend and reports failures (e.g. no connection). */
+function delegate<K extends CollectionName>(name: K): Repository<Collections[K]> {
+  const call = <M extends keyof Repository<Collections[K]>>(method: M) =>
+    (async (...args: unknown[]) => {
+      try { return await (active[name][method] as (...a: unknown[]) => Promise<unknown>)(...args) }
+      catch (error) { reportError(error); throw error }
+    }) as Repository<Collections[K]>[M]
+  return {
+    list: call('list'), create: call('create'), update: call('update'), remove: call('remove'),
+    restore: call('restore'), removeWhere: call('removeWhere'), seed: call('seed'),
+  }
 }
+
+/** One repository per collection. Callers keep these references; the backend behind them can change. */
+export const repositories = Object.fromEntries(NAMES.map(n => [n, delegate(n)])) as RepositoryMap
