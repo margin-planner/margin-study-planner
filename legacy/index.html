@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Student planner</title>
+<meta name="claude:search" content="A student planner that opens on today: a time grid with classes from Google Calendar as blocks, a red now line, overlap warnings and tap-an-hour to add, beside a clock, up-next card and weekly stats. Below are a seven-column week board, a habit tracker with streak ring and chart, deadlines with a live countdown, Google Calendar reminders and a month calendar, and course progress. Midnight blue-black design with soft god rays and frosted glass panels, like a calendar app or day planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="bgfx" data-fx="rays" aria-hidden="true"><i class="rg"></i><i class="r"></i><i class="fd"></i><i class="v"></i></div>
+<header class="top">
+ <div class="wrap bar">
+  <a class="logo" href="#top"><svg viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="lg0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3cb2ff"/><stop offset="1" stop-color="#5b5bff"/></linearGradient></defs><rect width="28" height="28" rx="8" fill="url(#lg0)"/><path d="M6.5 19.5h15" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M9.6 19.5a4.4 4.4 0 0 1 8.8 0z" fill="#fff"/><path d="M14 7.5v3M8 10l1.9 1.9M20 10l-1.9 1.9" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>Student planner</a>
+  <nav class="links" aria-label="Sections"><a href="#week">Week</a><a href="#habits">Habits</a><a href="#assignments">Assignments</a><a href="#courses">Courses</a></nav>
+  <button class="nb" id="sbtn" type="button" aria-label="Search (press /)"><svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 13l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="hide-sm">Search</span></button>
+  <button class="nb" id="instbtn" type="button" hidden>Install app</button>
+  <span class="status" id="pill"><i></i><span>Connecting…</span></span>
+ </div>
+</header>
+
+<main id="top" class="wrap">
+ <div class="hero td">
+   <div class="panel today glow" data-d="" id="today">
+    <div class="ph tdh"><div><h1 id="greet">Hello</h1><p class="note" id="tdate2"></p></div><button class="btn sm" id="addbtn">+ Add</button></div>
+    <div class="allrow" id="tall"></div>
+    <div class="tgrid" id="tgrid" aria-label="Today's timeline"></div>
+   </div>
+   <aside class="side2">
+    <div class="panel pb">
+     <div class="tdh2"><div class="clock" aria-label="Current time"><span id="hh">--</span>:<span id="mm">--</span><small id="ap"></small></div><div class="tdate" id="tdate"></div></div>
+     <div class="tprog"><span id="tprog">Nothing scheduled</span><div class="bar2"><i id="tbar" style="width:0"></i></div></div>
+     <div class="nextup" id="nextup"></div>
+    </div>
+    <div class="panel stats">
+     <div><b id="s1">0</b><span>Classes this week</span></div>
+     <div class="up"><b id="s2">0</b><span>Due in 7 days</span></div>
+     <div><b id="s3">–</b><span>Habits today</span></div>
+    </div>
+    <a class="btn alt" href="#assignments">+ Add an assignment</a>
+   </aside>
+  </div>
+
+ <section class="s" id="week">
+  <div class="sh">
+   <div><h2 id="wtitle">This week</h2><p id="range"></p></div>
+   <div class="ctl"><button class="nb" id="prev" aria-label="Previous week">‹</button><button class="nb" id="tdy">Today</button><button class="nb" id="next" aria-label="Next week">›</button></div>
+  </div>
+  <div id="notice"></div>
+  <div class="panel">
+   <div class="board" id="days"></div>
+   <div class="ph" style="border-top:1px solid var(--line);border-bottom:0"><div class="legend" id="legend"></div><span class="note">Tick items as you finish them</span></div>
+  </div>
+ </section>
+
+ <section class="s" id="habits">
+  <div class="sh"><div><h2>Habits</h2><p>Small things, every day.</p></div><div class="sig" id="hsig"></div></div>
+  <div class="two">
+   <div class="panel">
+    <div class="ph"><h3>Tracker</h3><div class="ctl"><span class="note" id="hweek"></span><button class="nb" data-hv="week" aria-pressed="true" type="button">Week</button><button class="nb" data-hv="30" aria-pressed="false" type="button">30 days</button></div></div>
+    <div class="scroll" id="htable"></div>
+    <div class="pb" style="border-top:1px solid var(--line)">
+     <form class="hman" id="hform" autocomplete="off" style="margin:0">
+      <input type="text" id="h-name" placeholder="New habit, e.g. Drink water" maxlength="60" aria-label="New habit">
+      <button class="btn sm" type="submit">Add</button>
+     </form>
+    </div>
+   </div>
+   <div class="panel chart">
+    <div class="ph"><h3 id="htitle">Completion this week</h3><span class="note" id="havg"></span></div>
+    <div class="pb"><svg id="chart" role="img" aria-label="Habit completion by day"></svg></div>
+   </div>
+  </div>
+ </section>
+
+ <section class="s" id="assignments">
+  <div class="sh">
+   <div><h2>Deadlines</h2><p>Assignments, quizzes and exams by due date.</p></div><div class="sig" id="nsig"></div>
+  </div>
+  <form class="panel pb" id="tform" autocomplete="off">
+   <div class="fr">
+    <div><label for="t-title">Assignment</label><input type="text" id="t-title" placeholder="e.g. Midterm prep" required maxlength="120"></div>
+    <div><label for="t-course">Course</label><input type="text" id="t-course" placeholder="Math" maxlength="60" list="clist"><datalist id="clist"></datalist></div>
+    <div><label for="t-kind">Type</label><select id="t-kind"></select></div>
+    <div><label for="t-due">Due</label><input type="date" id="t-due" required></div>
+    <div><button class="btn" type="submit" style="width:100%">Add</button></div>
+   </div>
+   <label class="chk" id="remrow" hidden><input type="checkbox" id="t-rem" checked> Add to Google Calendar with reminders (3 days and 1 day before, 9am)</label>
+   <p class="msg" id="tmsg" role="status"></p>
+  </form>
+  <div class="asg">
+   <div class="panel">
+    <div class="ph"><h3>Coming up</h3><span class="note" id="ucount"></span></div>
+    <ul class="up" id="upc"></ul>
+   </div>
+   <div class="panel">
+    <div class="ph"><h3 id="mtitle">Month</h3><div class="ctl"><button class="nb" id="mprev" aria-label="Previous month">‹</button><button class="nb" id="mtdy">Now</button><button class="nb" id="mnext" aria-label="Next month">›</button></div></div>
+    <div class="cal" id="cal"></div>
+   </div>
+  </div>
+ </section>
+
+ <section class="s" id="courses">
+  <div class="sh"><div><h2>Courses</h2><p>Add your courses, then track progress from the assignments you finish.</p></div></div>
+  <form class="panel pb cform" id="cform" autocomplete="off"><input type="text" id="c-name" placeholder="Add a course, e.g. Chemistry" maxlength="60" aria-label="Course name"><div class="sw" id="c-col" role="radiogroup" aria-label="Course color"></div><button class="btn sm" type="submit">Add course</button></form>
+  <div class="courses" id="clist2"></div>
+ </section>
+</main>
+<footer><span class="logo"><svg viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3cb2ff"/><stop offset="1" stop-color="#5b5bff"/></linearGradient></defs><rect width="28" height="28" rx="8" fill="url(#lg1)"/><path d="M6.5 19.5h15" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M9.6 19.5a4.4 4.4 0 0 1 8.8 0z" fill="#fff"/><path d="M14 7.5v3M8 10l1.9 1.9M20 10l-1.9 1.9" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>Student planner</span><span>Classes you add go to your own Google Calendar. Habits and assignments are saved privately to your account.</span><span class="ctl" style="justify-content:center"><button class="btn sm alt" id="backup" type="button">Copy a backup of my data</button><button class="btn sm alt" id="restore" type="button">Restore from backup</button></span></footer>
+<dialog id="sdlg" class="sdlg" aria-label="Search"><input type="search" id="sq" placeholder="Search classes, assignments, habits, courses…" aria-label="Search"><ul class="sres" id="sres"></ul></dialog>
+
+<dialog id="adlg">
+ <form id="form" autocomplete="off">
+  <h3 id="ftitle">Add to your schedule</h3>
+  <p class="note" id="editnote" hidden></p>
+  <div id="scopebox" hidden><label for="f-scope">Apply changes to</label><select id="f-scope"><option value="one">This day only</option><option value="all">Every week</option></select></div>
+  <label for="f-title">What</label>
+  <input type="text" id="f-title" placeholder="e.g. Biology" required maxlength="120">
+  <label>Type</label>
+  <div class="types" id="types"></div>
+  <div class="row2">
+   <div><label for="f-date">Day</label><input type="date" id="f-date" required></div>
+   <div><label for="f-loc">Where</label><input type="text" id="f-loc" placeholder="Room 204" maxlength="120"></div>
+  </div>
+  <div class="row2">
+   <div><label for="f-st">Starts</label><input type="time" id="f-st" value="09:00" required></div>
+   <div><label for="f-en">Ends</label><input type="time" id="f-en" value="10:00" required></div>
+  </div>
+  <label class="chk"><input type="checkbox" id="f-rep"> Repeat every week</label>
+  <div id="repbox" hidden>
+   <label>On</label><div class="wd" id="wd"></div>
+   <label for="f-until">Until</label><input type="date" id="f-until">
+  </div>
+  <div id="destbox" hidden>
+   <label for="f-dest">Save to</label>
+   <select id="f-dest"><option value="g">Google Calendar</option><option value="l">This planner only</option></select>
+  </div>
+  <div class="actions"><button class="btn blue" type="submit" id="save">Add to day</button><button class="btn alt" type="button" id="fclose">Cancel</button></div>
+  <p class="msg" id="fmsg" role="status"></p>
+ </form>
+</dialog>
+<dialog id="dlg"><div id="dbody"></div></dialog>
+<div class="toast" id="toast" role="status" hidden><span id="toastmsg"></span><button class="btn sm" id="undo" type="button">Undo</button></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

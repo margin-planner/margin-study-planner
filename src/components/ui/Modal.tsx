@@ -1,0 +1,62 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'motion/react'
+import { X } from 'lucide-react'
+import { ease } from '../../lib/motion'
+import { IconButton, cx } from '.'
+
+/** Accessible modal: focus moves in on open, Tab is trapped, Escape and backdrop close, focus returns on close. */
+export function Modal({ open, onClose, title, description, children, footer, size = 'md' }: {
+  open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg'
+}) {
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const prev = document.activeElement as HTMLElement | null
+    const t = setTimeout(() => { const el = panel.current?.querySelector<HTMLElement>('[data-autofocus], input, select, textarea, button'); el?.focus() }, 30)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); onClose() }
+      if (e.key === 'Tab' && panel.current) {
+        const f = [...panel.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => !x.hasAttribute('disabled'))
+        if (!f.length) return
+        const first = f[0], last = f[f.length - 1]
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    const overflow = document.body.style.overflow; document.body.style.overflow = 'hidden'
+    return () => { clearTimeout(t); document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; prev?.focus?.() }
+  }, [open, onClose])
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-6">
+          <motion.div className="absolute inset-0 bg-[rgba(20,18,15,.38)] dark:bg-black/60" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={onClose} />
+          <motion.div ref={panel} role="dialog" aria-modal="true" aria-labelledby="modal-title"
+            className={cx('relative w-full bg-surface border border-line shadow-lg rounded-t-[22px] sm:rounded-[20px] max-h-[92dvh] flex flex-col', size === 'sm' ? 'sm:max-w-[420px]' : size === 'lg' ? 'sm:max-w-[680px]' : 'sm:max-w-[520px]')}
+            initial={{ opacity: 0, y: 24, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.99 }} transition={{ duration: 0.32, ease }}>
+            <div className="flex items-start justify-between gap-3 px-6 pt-5 pb-2">
+              <div><h2 id="modal-title" className="text-[18px] font-semibold tracking-[-0.015em]">{title}</h2>{description && <p className="text-[13.5px] text-muted mt-0.5">{description}</p>}</div>
+              <IconButton label="Close" size="sm" onClick={onClose} className="-mr-2 -mt-1"><X size={18} /></IconButton>
+            </div>
+            <div className="px-6 py-3 overflow-y-auto scrollbar-thin">{children}</div>
+            {footer && <div className="flex flex-wrap justify-end gap-2 px-6 pb-5 pt-3 border-t border-line mt-2">{footer}</div>}
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  )
+}
+
+/** Small confirm dialog for destructive actions. */
+export function Confirm({ open, onClose, onConfirm, title, body, confirmLabel = 'Delete' }: { open: boolean; onClose: () => void; onConfirm: () => void; title: string; body: string; confirmLabel?: string }) {
+  return (
+    <Modal open={open} onClose={onClose} title={title} size="sm"
+      footer={<><button className="h-10 px-4 rounded-[10px] text-sm font-medium hover:bg-surface-2" onClick={onClose}>Cancel</button><button data-autofocus className="h-10 px-4 rounded-[10px] text-sm font-medium bg-danger text-white" onClick={() => { onConfirm(); onClose() }}>{confirmLabel}</button></>}>
+      <p className="text-[14px] text-ink-2">{body}</p>
+    </Modal>
+  )
+}
