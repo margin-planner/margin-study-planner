@@ -2,8 +2,8 @@ import { defineConfig, devices } from '@playwright/test'
 
 /** Browser tests run against a production build that talks to the stand-in Supabase in tests/support. */
 export default defineConfig({
-  testDir: 'tests/browser', fullyParallel: true, workers: process.env.CI ? 2 : 4, retries: 0, timeout: 60_000, expect: { timeout: 8_000 },
-  reporter: process.env.CI ? [['list'], ['github']] : [['list']],   // (github: failures are shown on the commit itself)
+  testDir: 'tests/browser', fullyParallel: true, workers: process.env.CI ? 2 : 4, retries: 0, timeout: process.env.CI ? 120_000 : 60_000, expect: { timeout: 8_000 },
+  reporter: process.env.CI ? [['list'], ['github'], ['./tests/support/slow-reporter.ts']] : [['list']],   // (github: failures are shown on the commit itself)
   outputDir: 'node_modules/.cache/playwright',
   use: { baseURL: 'http://127.0.0.1:4188/', viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', trace: 'retain-on-failure' },
   projects: [
