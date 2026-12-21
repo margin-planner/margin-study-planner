@@ -15,7 +15,8 @@ import { changedFields, eq, merge, same, type Rec } from './merge'
  *    person decides on. Nothing is overwritten silently.
  *  - Sending something twice is harmless: records have ids made here, and an edit that did
  *    arrive (but whose answer got lost) is recognised.
- *  - Storage is re-read for every step, so several tabs of one account can't undo each other.
+ *  - Storage is re-read for every step, and every note has its own entry (accountStorage), so several
+ *    tabs of one account can't undo each other. A list may briefly miss a record; the next look repairs it.
  */
 export type SyncStatus = 'starting' | 'saving' | 'saved' | 'offline' | 'problem'
 /** What still has to reach the account. `now` is the whole record, so unsent work never depends on the (replaceable) list. */
@@ -55,7 +56,8 @@ export interface Remote {
   loadTimer(): Promise<ActiveTimer | null>
   saveTimer(t: ActiveTimer | null): Promise<void>
 }
-export interface KV { get<T>(key: string): T | null; set<T>(key: string, value: T): void; remove(key: string): void }
+/** `gently` (only for notes): leave those alone that another tab changed after they were read. */
+export interface KV { get<T>(key: string): T | null; set<T>(key: string, value: T, gently?: boolean): void; remove(key: string): void }
 
 export interface EngineDeps {
   kv: KV
@@ -90,7 +92,8 @@ export function createEngine(d: EngineDeps) {
 
   /* ---------------- this device ---------------- */
   const items = (c: CollectionName): Rec[] => {
-    const list = d.kv.get<Rec[]>(c) ?? [], notes = Object.entries(pend()).filter(([k]) => split(k)[0] === c)
+    // Notes first: another tab adds a sent record to the list before it removes the note, so one of the two has it.
+    const notes = Object.entries(pend()).filter(([k]) => split(k)[0] === c), list = d.kv.get<Rec[]>(c) ?? []
     if (!notes.length) return list
     const all = new Map(list.map(x => [x.id, x]))
     for (const [k, p] of notes) if (p.kind === 'delete') all.delete(split(k)[1]); else if (p.now) all.set(split(k)[1], p.now)
@@ -103,15 +106,18 @@ export function createEngine(d: EngineDeps) {
   const pend = () => d.kv.get<Record<string, Pending>>('pending') ?? {}
   const conflicts = () => d.kv.get<Conflict[]>('conflicts') ?? []
 
-  /** Change records and their pending notes together, in one go (no waiting in between, so no other tab can interfere). */
-  function edit(c: CollectionName, change: (list: Map<string, Rec>, pending: Record<string, Pending>) => void) {
+  /** Change records and their pending notes together. `person`: their own change always counts; syncing gives way to it. */
+  function edit(c: CollectionName, change: (list: Map<string, Rec>, pending: Record<string, Pending>) => void, person = false) {
     if (!alive) return
-    const list = new Map(items(c).map(x => [x.id, x])), pending = pend()
+    const list = new Map(items(c).map(x => [x.id, x])), pending = pend(), before = { ...pending }
     change(list, pending)
     for (const [k, p] of Object.entries(pending)) { const [pc, id] = split(k); if (pc === c && p.kind !== 'delete' && list.has(id)) pending[k] = { ...p, now: list.get(id) } }
-    // The note goes first and holds the record: if the page dies in between, nothing is missing.
-    d.kv.set('pending', pending)
+    // New notes go first and hold the record, finished ones go last: if the page dies in between, nothing is missing.
+    const done = Object.keys(before).filter(k => !(k in pending))
+    for (const k of done) pending[k] = before[k]
+    d.kv.set('pending', pending, !person)
     d.kv.set(c, [...list.values()])
+    if (done.length) { for (const k of done) delete pending[k]; d.kv.set('pending', pending, !person) }
     d.onChange(c)
   }
 
@@ -126,7 +132,7 @@ export function createEngine(d: EngineDeps) {
         const now = pending[k]
         if (now.kind === 'update' && same(now.base!, r)) { delete pending[k]; list.set(r.id, now.base!) }
       }
-    })
+    }, true)
     changed()
   }
   function remove(c: CollectionName, ids: string[]) {
@@ -138,7 +144,7 @@ export function createEngine(d: EngineDeps) {
         if (p?.kind === 'create' && !p.sent) delete pending[k]                      // the account never heard of it
         else pending[k] = { kind: 'delete', base: p ? p.base : old, sent: p?.sent }
       }
-    })
+    }, true)
     changed()
   }
 
@@ -302,10 +308,10 @@ export function createEngine(d: EngineDeps) {
   }
   /** Notes whose record never got stored (the page died in between): nothing to send, but look at everything again. */
   function dropLooseNotes() {
-    const p = pend(), here = new Set(COLLECTIONS.flatMap(c => items(c).map(x => keyOf(c, x.id)))), loose = Object.keys(p).filter(k => p[k].kind !== 'delete' && !p[k].now && !here.has(k))
+    const here = new Set(COLLECTIONS.flatMap(c => items(c).map(x => keyOf(c, x.id)))), p = pend(), loose = Object.keys(p).filter(k => p[k].kind !== 'delete' && !p[k].now && !here.has(k))
     if (!loose.length) return
     for (const k of loose) delete p[k]
-    d.kv.set('pending', p); needAll = true; needPull = true
+    d.kv.set('pending', p, true); needAll = true; needPull = true
   }
   const waiting = (c: CollectionName, kind: Pending['kind']) => Object.entries(pend()).filter(([k, p]) => split(k)[0] === c && p.kind === kind && !p.problem).map(([k]) => split(k)[1])
 
@@ -494,7 +500,7 @@ export function createEngine(d: EngineDeps) {
     /** Which of these records the account really has right now. */
     async confirmed(c: CollectionName, ids: string[]) { const there = new Set(await d.remote.ids(c)); return ids.filter(id => there.has(id)) },
     /** Try refused changes again, and compare everything once more. */
-    retry() { needAll = true; const p = pend(); for (const x of Object.values(p)) delete x.problem; d.kv.set('pending', p); needPull = true; return flush() },
+    retry() { needAll = true; const p = pend(); for (const x of Object.values(p)) delete x.problem; d.kv.set('pending', p, true); needPull = true; return flush() },
     resolve(key: string, keep: 'mine' | 'theirs') {
       const x = conflicts().find(v => v.key === key)
       if (!x) return

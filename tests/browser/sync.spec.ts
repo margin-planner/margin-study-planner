@@ -99,6 +99,15 @@ test('two tabs of one account do not undo each other', async ({ page, context })
   await synced(page); await synced(two); await expect.poll(async () => (await inAccount(me, 'tasks')).map(t => t.title).sort()).toEqual(['tab one', 'tab two'])
 })
 
+test('two tabs that add and send at the same moment lose nothing', async ({ page, context }) => {
+  const me = someone(), N = 40; await visit(page); await signIn(page, me); await go(page, 'tasks'); const two = await context.newPage(); await go(two, 'tasks')
+  const add = (p: typeof page, name: string) => p.evaluate(async ([name, N]) => {
+    const box = document.querySelector<HTMLInputElement>('input[aria-label="Quick add task"]')!, set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!, pause = (ms: number) => new Promise(z => setTimeout(z, ms))
+    for (let n = 0; n < N; n++) { set.call(box, `${name}${n}`); box.dispatchEvent(new Event('input', { bubbles: true })); await pause(0); box.form!.requestSubmit(); await pause(5 + n * 7 % 30) }
+  }, [name, N] as const)
+  await Promise.all([add(page, 'a'), add(two, 'b')]); const all = ['a', 'b'].flatMap(x => Array.from({ length: N }, (_, n) => `${x}${n}`)).sort()
+  await expect.poll(async () => (await inAccount(me, 'tasks')).map(t => t.title as string).sort(), { timeout: 20_000 }).toEqual(all)
+})
 test('upgrading from the old version keeps guest work and removes the other person\'s name', async ({ page }) => {
   await page.addInitScript(() => { if (localStorage.length) return; const put = (k: string, d: unknown) => localStorage.setItem('margin:v1:' + k, JSON.stringify({ v: 1, savedAt: '', data: d })); const at = '2026-12-01T00:00:00.000Z'
     put('uploaded:x', true); put('settings', { name: 'Old Account Name', theme: 'dark', sampleDataLoaded: true }); put('timer', { sessionId: 'gone', running: true, startedAt: 1, accumulated: 0 }); put('welcomed', true); put('tasks', [{ id: 'old1', origin: 'user', createdAt: at, updatedAt: at, title: 'old guest task', priority: 'low', category: 'admin', completed: false }]) })

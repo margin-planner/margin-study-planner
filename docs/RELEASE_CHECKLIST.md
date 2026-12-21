@@ -24,6 +24,7 @@
 | GitHub checks | yes | file validated | – | – | **never run** |
 
 ## Found and fixed in the last round
+- **Two tabs of one account that saved at the same moment could wipe out each other's unsent work.** Every unsent change now has its own entry in the browser's storage.
 - Text typed quickly after opening a dialog could land in its first field (Notes into the title): the dialog took the focus back.
 - A large account couldn't read its own backup file (over 5 MB), and large imports froze the page. 18,000 records (7.8 MB) now take about 9 seconds until they are in the account (test server on the same PC).
 - Previews could have used the live database, and a push of the branch would not have started the checks.

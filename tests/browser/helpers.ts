@@ -18,8 +18,17 @@ export async function visit(page: Page, route = 'overview', { sample = false, we
   }, [sample, welcome])
   await go(page, route)
 }
+/** Opens an address. If that hangs, the error says what the page was still waiting for. */
+const open = new WeakMap<Page, Set<string>>()
+async function load(page: Page, url: string) {
+  if (!open.has(page)) { const now = new Set<string>(); open.set(page, now); page.on('request', r => now.add(r.url())); page.on('requestfinished', r => now.delete(r.url())); page.on('requestfailed', r => now.delete(r.url())) }
+  try { await page.goto(url, { timeout: 30_000 }) } catch (e) {
+    const state = await Promise.race([page.evaluate(() => `${location.href} ${document.readyState}, h1 ${document.querySelector('h1')?.textContent}, loaded: ${performance.getEntriesByType('resource').map(r => `${r.name.split('/').pop()} ${Math.round(r.duration)}`).join(' ')}`), new Promise<string>(z => setTimeout(z, 5000, 'the page does not answer'))]).catch(x => String(x))
+    throw new Error(`Opening ${url} hung. Unanswered: ${[...open.get(page)!].join(' ') || 'nothing'}. Page: ${state}`, { cause: e })
+  }
+}
 export async function go(page: Page, route: string) {
-  await page.goto('about:blank'); await page.goto('./#' + route)
+  await load(page, 'about:blank'); await load(page, './#' + route)
   await expect(page.locator('h1').first()).toBeVisible()
 }
 export async function signIn(page: Page, email: string, wide = true) {

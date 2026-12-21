@@ -52,12 +52,52 @@ export const driver: StorageDriver = localDriver
  * that still has to be sent are always written to disk.
  */
 export function accountStorage(userId: string, lists: readonly string[]) {
+  const NOTES = 'pending', noteKey = (id: string) => full(`${NOTES}/${id}`)
+  /** What the notes looked like when a set of them was read, to write only what was changed in it since. */
+  const seen = new WeakMap<object, Map<string, string>>()
+  const raw = (k: string) => { const m = memory.get(k); if (m !== undefined) return m; try { return localStorage.getItem(k) } catch { return null } }
+  /**
+   * Every note about unsent work has an entry of its own. Tabs write at the same moment (one sends while
+   * the person types in the other), and with one shared entry the later one would wipe out the other's.
+   */
+  function readNotes() {
+    const was = new Map<string, string>(), prefix = `${accountArea(userId)}${NOTES}/`
+    for (const k of localDriver.keys(prefix)) { const r = raw(NAMESPACE + k); if (r) was.set(k.slice(prefix.length), r) }
+    let notes: Record<string, unknown> = {}
+    try { notes = JSON.parse(`{${[...was].map(([id, r]) => `${JSON.stringify(id)}:${r}`).join()}}`) }   // (all at once: much faster for thousands)
+    catch { for (const [id, r] of was) try { notes[id] = JSON.parse(r) } catch { was.delete(id) } }           // one unreadable entry must not hide the others
+    seen.set(notes, was)
+    return was.size ? notes : null
+  }
+  /** `gently`: leave alone what another tab changed after we read it (it is simply looked at again next time). */
+  function writeNotes(notes: object, gently: boolean) {
+    const was = seen.get(notes) ?? new Map<string, string>(), now = new Map<string, string>()
+    for (const [id, v] of Object.entries(notes)) {
+      const r = JSON.stringify(v), old = was.get(id); now.set(id, r)
+      if (r !== old && !(gently && (raw(noteKey(id)) ?? undefined) !== old)) keep(noteKey(id), r)
+    }
+    for (const [id, old] of was) if (!now.has(id) && raw(noteKey(id)) === old) { try { localStorage.removeItem(noteKey(id)) } catch { /* ignore */ } memory.delete(noteKey(id)) }
+    seen.set(notes, now)
+  }
   const full = (k: string) => NAMESPACE + accountArea(userId) + k
-  const write = (k: string, raw: string) => { try { localStorage.setItem(full(k), raw); memory.delete(full(k)); return true } catch { return false } }
+  const write = (key: string, raw: string) => { try { localStorage.setItem(key, raw); memory.delete(key); return true } catch { return false } }
+  /** Always to disk: lists that can be downloaded again make room if needed. */
+  function keep(key: string, text: string) {
+    if (write(key, text)) return
+    memory.set(key, text)
+    const size = (l: string) => { try { return localStorage.getItem(full(l))?.length ?? 0 } catch { return 0 } }
+    for (const l of [...lists].sort((a, b) => size(b) - size(a))) {
+      if (!size(l)) break
+      memory.set(full(l), localStorage.getItem(full(l))!); localStorage.removeItem(full(l))
+      if (write(key, text)) return
+    }
+    storageProblem()
+  }
   /** Reading the same text again gives the same result: lists are only ever replaced, never changed in place. */
   const read = new Map<string, { raw: string; value: unknown }>()
   return {
     get<T>(k: string): T | null {
+      if (k === NOTES) return readNotes() as T | null
       let raw = memory.get(full(k)) ?? null
       if (raw === null) try { raw = localStorage.getItem(full(k)) } catch { /* storage switched off */ }
       if (!raw) { read.delete(k); return null }
@@ -65,22 +105,15 @@ export function accountStorage(userId: string, lists: readonly string[]) {
       if (known?.raw === raw) return known.value as T
       try { const value = (JSON.parse(raw) as Envelope<T>).data; if (lists.includes(k)) read.set(k, { raw, value }); return value } catch { return null }
     },
-    set<T>(k: string, value: T) {
+    set<T>(k: string, value: T, gently = false) {
+      if (k === NOTES) return writeNotes(value as object, gently)
       const raw = JSON.stringify({ v: 1, savedAt: new Date().toISOString(), data: value } satisfies Envelope<T>)
-      if (write(k, raw)) return
-      memory.set(full(k), raw)
-      if (lists.includes(k)) {
+      if (!lists.includes(k)) return keep(full(k), raw)
+      if (!write(full(k), raw)) {
+        memory.set(full(k), raw)
         // Better no copy than an old one that looks current. It is downloaded again on the next visit.
         try { localStorage.removeItem(full(k)) } catch { /* ignore */ }
-        return
       }
-      const size = (l: string) => { try { return localStorage.getItem(full(l))?.length ?? 0 } catch { return 0 } }
-      for (const l of [...lists].sort((a, b) => size(b) - size(a))) {
-        if (!size(l)) break
-        memory.set(full(l), localStorage.getItem(full(l))!); localStorage.removeItem(full(l))
-        if (write(k, raw)) return
-      }
-      storageProblem()
     },
     remove(k: string) { try { localStorage.removeItem(full(k)) } catch { /* ignore */ } memory.delete(full(k)) },
   }

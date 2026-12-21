@@ -7,7 +7,8 @@
 2. The note is sent: a new record with an id made on the device; an edit as "these fields, if the version is still X"; a deletion the same way.
 3. Only the server's answer removes the note. Until then the status is "Saving…" or "Offline: 2 changes waiting", never "Synced".
 
-The note holds the whole record. If the browser's space runs out, lists that can be downloaded again are given up first, never the notes (`accountStorage` in `storage.ts`).
+The note holds the whole record. If the browser's space runs out, lists that can be downloaded again are given up first, never the notes (`accountStorage` in `storage.ts`). Every note has its own
+entry, so two tabs that write at the same moment can't wipe out each other's; if both touch the same note, sending gives way to the person.
 
 Notes survive a reload, a crash and days offline. After a failure the next try comes after 3 seconds, then 6, 12 … at most 5 minutes, or at once when the connection returns.
 

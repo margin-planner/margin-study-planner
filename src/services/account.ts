@@ -37,7 +37,7 @@ export const useGuestItems = () => useSyncExternalStore(subscribe, () => guestIt
 export const getAccount = () => state
 /** Changes made while signed in that wait on this device until that person signs in again. (Not whose: the browser may be shared.) */
 let left = 0
-const countLeft = () => { left = state.status === 'guest' ? driver.keys('acct:').filter(k => k.endsWith(':pending')).reduce((n, k) => n + Object.keys(driver.get<object>(k) ?? {}).length, 0) : 0 }
+const countLeft = () => { left = state.status === 'guest' ? driver.keys('acct:').filter(k => k.includes(':pending/')).length : 0 }
 export const useWaitingWork = () => useSyncExternalStore(subscribe, () => left, () => left)
 /** Separates one-off notes ("seen the welcome") per person. */
 export const currentArea = () => state.status === 'signed-in' ? accountArea(state.userId) : ''
@@ -324,9 +324,10 @@ export function startAccount() {
   addEventListener('offline', () => engine?.lost())
   // While the planner is open: one small question a minute, "has anything changed?"
   setInterval(() => { if (engine && document.visibilityState === 'visible' && navigator.onLine !== false) void engine.poll() }, POLL)
+  let soon = 0
   // Another tab saved something for this account: show the same status here.
   addEventListener('storage', e => { if (engine && state.status === 'signed-in' && e.key?.startsWith(NAMESPACE + accountArea(state.userId))) {
-    overview = engine.overview(); emit()
+    clearTimeout(soon); soon = window.setTimeout(() => { if (engine) { overview = engine.overview(); emit() } }, 50)   // (an import changes thousands of entries)
     if (e.newValue === null && COLLECTIONS.some(c => e.key!.endsWith(`:${c}`))) void engine.refresh()   // the other tab needed the space: fetch our own copy
   } })
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(30_000) })
