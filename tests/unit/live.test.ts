@@ -31,3 +31,7 @@ describe('the build', () => {
     for (const k of ['sb_publishable_x', jwt('anon'), 'stand-in-key', '', undefined]) expect(isSecretKey(k)).toBe(false)
   })
 })
+
+it('no Cross-Origin-Opener-Policy: it makes WebKit change processes, and about 1 in 140 page loads then hung for ever (docs/SAFARI.md)', () => {
+  expect(readFileSync('vercel.json', 'utf8')).not.toMatch(/cross-origin-(opener|embedder)-policy/i)
+})

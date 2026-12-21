@@ -6,7 +6,7 @@ jobs:
     name: Probe ${{ matrix.variant }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy: { fail-fast: false, matrix: { variant: [app, app2, static, close, no-coop, no-coop2, no-headers, buffer, direct] } }
+    strategy: { fail-fast: false, matrix: { variant: [static, link, link2, link3, link4, link-no-coop] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -15,4 +15,21 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps webkit
       - run: npm run build:test
-      - run: node tests/probe/webkit.mjs ${{ matrix.variant }} 120
+      - run: |
+          if [ "${{ matrix.variant }}" = static ]; then export DEBUG=pw:protocol; fi
+          node tests/probe/webkit.mjs ${{ matrix.variant }} 150 2> proto.log | tee out.log
+          grep '^PROTOCOL' out.log | head -1 | while read -r _ a b; do awk -v a="$a" -v b="$b" '{ t=$1; if (t>=a && t<=b) print substr($0, 1, 420) }' proto.log | grep -vE 'base64|Network.dataReceived' | head -150; done
+  suite:
+    name: WebKit suite ${{ matrix.n }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npm run test:browser -- --project=webkit --project=phone
+      - run: npx playwright test --project=webkit --repeat-each=5 -g "browser data is wiped|ended elsewhere|H2. two|everything a person makes|a tab that still shows A"

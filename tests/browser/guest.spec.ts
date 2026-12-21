@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { go, quickAdd, stored, visit } from './helpers'
 
 test('tasks: add, edit, finish, undo, delete, undo, reload', async ({ page }) => {

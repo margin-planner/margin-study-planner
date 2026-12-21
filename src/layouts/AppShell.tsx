@@ -84,7 +84,7 @@ export default function AppShell({ route }: { route: AppRoute }) {
       </main>
 
       {/* Mobile bottom navigation */}
-      <nav aria-label="App" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur-md border-t border-line pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label="App" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur-md border-t border-line pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <ul className="grid grid-cols-5 h-[64px]">
           {MOBILE_PRIMARY.map(r => { const n = NAV.find(x => x.route === r)!; const on = route === r; return (
             <li key={r}><button onClick={() => navigate(r)} aria-current={on ? 'page' : undefined} className={cx('relative w-full h-full flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors', on ? 'text-ink' : 'text-muted')}>

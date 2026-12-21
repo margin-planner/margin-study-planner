@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { API, code, cut, go, inAccount, quickAdd, signIn, someone, sql, synced, visit } from './helpers'
 
 test('codes: wrong, expired, then right; the email limit is explained', async ({ page }) => {

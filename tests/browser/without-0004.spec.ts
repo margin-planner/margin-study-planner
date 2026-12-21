@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { API, go, inAccount, quickAdd, signIn, someone, synced, visit } from './helpers'
 
 /** Runs alone (see playwright.config.ts): it switches the stand-in server to a database without migration 0004. */

@@ -87,6 +87,7 @@ own-row policies for new tables, extend `tests/db/`, run `npm test`, then run th
 | [SYNC_ENGINE](docs/SYNC_ENGINE.md) | How devices stay the same, and what happens when they disagree |
 | [DATA_OWNERSHIP_AND_SECURITY](docs/DATA_OWNERSHIP_AND_SECURITY.md) | Who may do what, sessions, what is stored where |
 | [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md) | What Margin can't do, or not well |
+| [SAFARI](docs/SAFARI.md) | Safari and iPhone: what is prepared, what must be tried on a real device |
 | [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | Messages and problems, what they mean and what to do |
 | [BACKUP_AND_RECOVERY](docs/BACKUP_AND_RECOVERY.md) | Our own backups, and getting everything back |
 | [DRIFTWISE_DATABASE_COMPARISON](docs/DRIFTWISE_DATABASE_COMPARISON.md) | An honest comparison |

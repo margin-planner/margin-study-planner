@@ -10,6 +10,7 @@ export default class SlowReporter implements Reporter {
     const name = `[${test.parent.project()?.name}] ${test.title.slice(0, 70)}`
     this.tests.push([name, result.duration])
     if (result.status === test.expectedStatus) return
+    const said = result.attachments.find(x => x.name === 'what the browser said')?.body; if (said) this.say(`Browser in ${name}`, said.toString())
     const all: TestStep[] = [], walk = (xs: TestStep[]) => { for (const x of xs) if (x.steps.length) walk(x.steps); else all.push(x) }
     walk(result.steps); const sum = all.reduce((n, x) => n + Math.max(0, x.duration), 0)
     this.say(`Steps of ${name}`, `${result.status} after ${result.duration} ms; ${all.length} steps, on average ${Math.round(sum / Math.max(1, all.length))} ms. Longest: ${this.top(all.map(x => [x.title.slice(0, 80), x.duration]), 8)}`)

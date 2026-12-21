@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { go, visit } from './helpers'
 
 const PAGES = { overview: 'Overview', tasks: 'Tasks', timetable: 'Timetable', calendar: 'Calendar', sessions: 'Study sessions', subjects: 'Subjects', goals: 'Goals', analytics: 'Analytics', preferences: 'Settings' }

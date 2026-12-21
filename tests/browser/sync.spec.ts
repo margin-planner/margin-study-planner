@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { API, cut, go, inAccount, quickAdd, signIn, someone, sql, stored, synced, visit } from './helpers'
 
 test('C1: work done while the account is unreachable stays visible and arrives later', async ({ page }) => {

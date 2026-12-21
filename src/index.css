@@ -121,6 +121,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: clip;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);   /* the notch of a phone held sideways */
 }
 ::selection { background: var(--accent-soft); color: var(--ink); }
 :focus-visible { outline: none; box-shadow: var(--ring); border-radius: 8px; }

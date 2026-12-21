@@ -127,3 +127,12 @@ it('the security policy allows exactly the one inline script in index.html', () 
   const js = /<script>([\s\S]*?)<\/script>/.exec(readFileSync('index.html', 'utf8'))![1].replace(/\r\n/g, '\n'), csp = readFileSync('vercel.json', 'utf8')
   expect(csp).toContain(`'sha256-${createHash('sha256').update(js).digest('base64')}'`); expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/)
 })
+
+it('a frozen tab that never finishes syncing does not stop the others, and an error is not tried twice', async () => {
+  vi.useFakeTimers(); let frozen = true
+  vi.stubGlobal('navigator', { locks: { request: (_: string, o: { signal: AbortSignal }, job: () => Promise<unknown>) => frozen ? new Promise((_, no) => o.signal.addEventListener('abort', () => no(o.signal.reason))) : job() } })
+  const { oneTab } = await import('../../src/lib/one-tab'); let runs = 0; const job = async () => { runs++; return 'sent' }
+  const p = oneTab('x', job); await vi.advanceTimersByTimeAsync(19_000); expect(runs).toBe(0); await vi.advanceTimersByTimeAsync(2000); expect(await p).toBe('sent'); expect(runs).toBe(1)
+  frozen = false; let slow = 0; const long = oneTab('x', async () => { slow++; await new Promise(z => setTimeout(z, 60_000)); throw new Error('offline') }).catch(e => String(e)); await vi.advanceTimersByTimeAsync(61_000); expect(await long).toContain('offline'); expect(slow).toBe(1)
+  vi.useRealTimers(); vi.unstubAllGlobals()
+})

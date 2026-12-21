@@ -12,6 +12,7 @@
 - A browser holds about 14,000 records per site. Larger accounts work, but the largest lists are then downloaded on each visit (18,000 sessions: 2.5 s in a test without internet delay), and are
   not there when Margin is opened offline. Unsent work is always stored. Only if even that doesn't fit does Margin warn.
 - A backup file can be 50 MB and hold 85,000 records, a calendar file 5 MB. A guest who imports more than the browser can store is warned.
+- Safari may delete a guest's planner after 7 days without a visit, unless Margin is on the home screen ([SAFARI.md](SAFARI.md)).
 - Guests have only this storage. Clearing the browser deletes their planner.
 - It isn't encrypted: whoever can use the browser profile can read it. Sign out on shared computers.
 

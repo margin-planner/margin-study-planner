@@ -18,12 +18,13 @@
 | Installable app, offline opening | yes | Chrome | – | – | not yet |
 | Speed | yes | yes | yes | – | not yet |
 | Chrome; WebKit (Safari's engine) | – | yes | – | – | not yet |
-| Firefox | – | **not tested** (blocked on this PC, set up on GitHub) | – | – | not yet |
+| Firefox | – | yes, on GitHub | – | – | not yet |
 | Real Safari, iPhone, iPad, Android | – | **not tested** | – | – | not yet |
 | Previews can't reach the live database | yes | yes, both ways of building | – | – | not yet |
-| GitHub checks | yes | file validated | – | – | **never run** |
+| GitHub checks | yes | running on every push to `margin-*` | – | – | – |
 
 ## Found and fixed in the last round
+- Page loads that sometimes never finished in WebKit: caused by a security header Margin doesn't need, now removed ([SAFARI.md](SAFARI.md)).
 - **Two tabs of one account that saved at the same moment could wipe out each other's unsent work.** Every unsent change now has its own entry in the browser's storage.
 - Text typed quickly after opening a dialog could land in its first field (Notes into the title): the dialog took the focus back.
 - A large account couldn't read its own backup file (over 5 MB), and large imports froze the page. 18,000 records (7.8 MB) now take about 9 seconds until they are in the account (test server on the same PC).

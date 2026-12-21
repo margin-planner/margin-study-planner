@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, CloudOff, LogOut, Mail, RefreshCw, TriangleAlert, Trash2 } from 'lucide-react'
 import { addGuestWork, declineGuestWork, deleteAccount, requestCode, resolveConflict, signOut, syncNow, useAccount, useGuestItems, useSync, verifyCode } from '../services/account'
 import type { Conflict } from '../sync/engine'
+import { mayForget } from '../lib/pwa'
 import { useCollection } from '../state/store'
 import { Button } from './ui'
 import { Confirm, Modal } from './ui/Modal'
@@ -65,6 +66,7 @@ function SignIn() {
         <Button type="submit" disabled={busy} icon={<Mail size={14} />}>{busy ? 'Sending…' : 'Email me a code'}</Button>
       </div>
       {err && <p role="alert" className="mt-2 text-[13px] text-danger">{err}</p>}
+      {mayForget() && <p className="mt-3 text-[13px] text-ink-2">Without an account, Safari can delete your planner after 7 days without a visit. Sign in, add Margin to your home screen, or download a backup below.</p>}
       <p className="mt-3 text-[12.5px] text-muted">By signing in you agree to how we handle your data: <a className="text-accent underline underline-offset-2" href="./privacy.html">privacy</a>.</p>
     </form>
   )

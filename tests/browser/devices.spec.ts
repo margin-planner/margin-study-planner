@@ -1,4 +1,5 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
+import { expect, test } from './test'
 import { API, cut, go, inAccount, quickAdd, signIn, someone, sql, stored, synced, visit } from './helpers'
 
 /** Each device is its own browser profile: nothing is shared except the account. */

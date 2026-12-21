@@ -78,7 +78,7 @@ function Nav() {
   const go = (id: string) => { setMenu(false); scrollToSection(id) }
   return (
     <motion.header initial={{ y: -24, opacity: 0 }} animate={{ y: hidden ? -80 : 0, opacity: 1 }} transition={{ duration: 0.5, ease }}
-      className={cx('fixed top-0 inset-x-0 z-50 transition-[background,border-color] duration-300', scrolled ? 'bg-bg/95 border-b border-line' : 'border-b border-transparent')}>
+      className={cx('fixed top-0 inset-x-0 z-50 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] transition-[background,border-color] duration-300', scrolled ? 'bg-bg/95 border-b border-line' : 'border-b border-transparent')}>
       <div className="mx-auto max-w-[1280px] px-5 sm:px-8 h-16 flex items-center gap-6">
         <button onClick={() => scrollToSection()} aria-label="Margin, back to top"><Logo /></button>
         <nav aria-label="Sections" className="hidden md:block mx-auto" onMouseLeave={() => setHover(null)}>

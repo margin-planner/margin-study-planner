@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { BaseEntity, CollectionName, Settings } from '../types'
+import { oneTab } from '../lib/one-tab'
 import { getClient, storedPerson, supabaseConfigured, type Person } from '../lib/supabase'
 import { createEngine, syncError, type Engine, type KV, type Notice, type Overview, type Remote } from '../sync/engine'
 import { supabaseRemote } from '../sync/remote'
@@ -87,7 +88,7 @@ function open(person: Person) {
       if (first && overview.loaded) void countGuestItems()
     },
     onNotice: n => toast(SAYS[n.type](n.title), undefined, 8000),
-    exclusive: job => navigator.locks ? navigator.locks.request(`margin-sync-${person.id}`, job) as ReturnType<typeof job> : job(),
+    exclusive: job => oneTab(`margin-sync-${person.id}`, job),
     later: (run, ms) => window.setTimeout(run, ms), cancel: t => clearTimeout(t), now: Date.now, random: Math.random,
   })
   engine = e; area = kv
@@ -331,4 +332,5 @@ export function startAccount() {
     if (e.newValue === null && COLLECTIONS.some(c => e.key!.endsWith(`:${c}`))) void engine.refresh()   // the other tab needed the space: fetch our own copy
   } })
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(30_000) })
+  addEventListener('pageshow', e => { if (e.persisted) look(0) })   // Safari brings back a frozen page with "Back": it missed everything since
 }

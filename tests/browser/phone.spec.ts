@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { go, inAccount, signIn, someone, visit } from './helpers'
 
 /** The main things a student does, on an iPhone-sized touch screen in Safari's engine. (Not a real iPhone.) */

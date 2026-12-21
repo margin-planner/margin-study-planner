@@ -1,6 +1,13 @@
 import { toast } from '../components/ui/Toast'
 
 /**
+ * Safari (and every browser on an iPhone) may delete a website's data after 7 days without a visit.
+ * Not that of a site on the home screen, and an account has everything in the cloud anyway.
+ */
+const safari = 'GestureEvent' in window
+export const mayForget = () => safari && !matchMedia('(display-mode: standalone)').matches
+
+/**
  * Lets Margin open offline and be installed. Only the app's own files are cached, never account
  * data (see scripts/sw.js). A new version waits until the person chooses to reload.
  */
@@ -20,7 +27,7 @@ export function registerServiceWorker() {
   }
   // Only once the planner itself is used: someone just reading the landing page shouldn't download it all.
   let begun = false
-  const begin = () => { if (!begun && location.hash) { begun = true; void start() } }
+  const begin = () => { if (!begun && location.hash) { begun = true; void start(); if (safari) void navigator.storage?.persist?.().catch(() => {}) } }   // (asked silently there; Firefox would show a question)
   if (document.readyState === 'complete') begin(); else addEventListener('load', begin)
   addEventListener('hashchange', begin)
 }
