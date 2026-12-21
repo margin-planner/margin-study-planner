@@ -11,6 +11,7 @@
 ## Storage in the browser
 - A browser holds about 14,000 records per site. Larger accounts work, but the largest lists are then downloaded on each visit (18,000 sessions: 2.5 s in a test without internet delay), and are
   not there when Margin is opened offline. Unsent work is always stored. Only if even that doesn't fit does Margin warn.
+- A backup file can be 50 MB and hold 85,000 records, a calendar file 5 MB. A guest who imports more than the browser can store is warned.
 - Guests have only this storage. Clearing the browser deletes their planner.
 - It isn't encrypted: whoever can use the browser profile can read it. Sign out on shared computers.
 
@@ -29,5 +30,5 @@
 - Free Supabase plan: no backups by Supabase, pause after about a week without use, limited capacity. Our own backup works only while a PC runs it.
 - No error reports are collected, so problems are only known when somebody tells us.
 - Local speed measurements don't show Supabase's speed.
-- The previews of branches use the live database.
+- Previews of branches have no accounts until a test project is set up for them. `npm run dev` uses whatever `.env.local` names, also the live project: use test accounts.
 - `legacy/`, the first version, is still in the repository and not used.

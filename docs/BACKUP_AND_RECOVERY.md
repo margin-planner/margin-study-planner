@@ -18,10 +18,12 @@ finished file again to check every table's checksum before giving it its name. P
 2. Choose a passphrase of at least 16 characters and keep it in a password manager. **Without it the files are worthless.** Don't keep it next to them.
 3. A private file outside this folder, for example `C:\Users\YOU\margin-backup.env`, readable only by you:
    ```
-   BACKUP_DATABASE_URL=...
-   BACKUP_CA_FILE=C:\Users\YOU\prod-ca.crt
-   BACKUP_PASSPHRASE=...
+   BACKUP_DATABASE_URL='postgresql://postgres.PROJECT:PASSWORD@HOST:5432/postgres'
+   BACKUP_CA_FILE='C:\Users\YOU\prod-ca.crt'
+   BACKUP_PASSPHRASE='...'
    ```
+   Keep the quotes (without them everything after a `#` is lost). In the address, special characters of the password must be written as codes: `@` is `%40`, `#` is `%23`, `/` is `%2F`, `%` is `%25`.
+   Easier: a database password of only letters and digits. Use port 5432 (session), not 6543.
 4. Try it, into a folder that is copied off this PC (OneDrive is fine, the files are encrypted):
    ```
    node --env-file=C:\Users\YOU\margin-backup.env scripts/backup.mjs create "C:\Users\YOU\OneDrive\MarginBackups" --keep 30
@@ -60,4 +62,9 @@ This restores the file into a temporary database in memory and compares every ta
 ## Proven, and not proven
 **Proven** on Postgres 17.12 (`tests/db/backup.test.ts`): 6,300 tasks and all other tables came back identical, including times, special characters and links; people could go on working; a wrong passphrase, a damaged
 file and a database in use are refused; a failed restore leaves nothing behind; a backup made while people were saving was consistent; each person had exactly their own records again; files cut off at any point are refused; 300,000 records took 6 seconds to back up (16 MB) and 17 to restore and compare.
-**Not proven:** a restore into a real Supabase project. Its sign-in tables have more columns than our imitation. Do it once with a second free project before launch (the free plan limits how many can be active).
+**Not proven:** a restore into a real Supabase project. Its sign-in tables have more columns than our imitation. Do it once before launch:
+1. New free project (the plan limits how many can be active). Run `0001` to `0004`, then `supabase/checks/after_migrations.sql`: all `ok`.
+2. In a second private env file: `RESTORE_DATABASE_URL` (the **new** project's address), its `BACKUP_CA_FILE` and the same `BACKUP_PASSPHRASE`. Not `BACKUP_DATABASE_URL`, so the two can't be mixed up.
+3. `node --env-file=... scripts/backup.mjs restore "FILE"`. Expected: "Every table is identical to the backup." A project with data in it is refused.
+4. Sign in there as yourself (you are in the team, so the code arrives) with a local copy of Margin, and compare.
+5. **Delete that project:** it holds real people's data.

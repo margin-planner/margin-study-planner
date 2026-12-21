@@ -19,9 +19,10 @@ Only the live run itself can prove the live project.
 ## Apply (about 10 minutes)
 In this order, **before** Margin 2.0 is deployed.
 1. Backup and practice restore: [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md).
+   Best also: rehearse `0001` to `0004` in a second, empty Supabase project first.
 2. SQL Editor: run `supabase/checks/inspect.sql`, keep the result. Everything under `over_new_limits` must be 0. If not, stop.
 3. Run the whole of `0002`, then `0003`, then `0004`. Each is one transaction. "deadlock detected" or "lock timeout" means nothing was changed: run the file again.
-4. Run `inspect.sql` again: `rows` and `policies` as before (rows may have grown); `anon` and `service_role` without rights; `functions` lists `sync_state`, `delete_my_account`, `guard_row`, `limit_rows`.
+4. Run `supabase/checks/after_migrations.sql`: all 15 lines must say `ok`. Then `inspect.sql` again: `rows` and `policies` as before (rows may have grown).
 5. On the live site: sign in, add a task, reload, delete it, undo.
 
 If `0004` was run before `0002` by mistake: run `0002`, `0003`, and then only part 2 (`limit_rows`) of `0004` again.

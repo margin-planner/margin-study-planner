@@ -20,10 +20,16 @@
 | Chrome; WebKit (Safari's engine) | – | yes | – | – | not yet |
 | Firefox | – | **not tested** (blocked on this PC, set up on GitHub) | – | – | not yet |
 | Real Safari, iPhone, iPad, Android | – | **not tested** | – | – | not yet |
+| Previews can't reach the live database | yes | yes, both ways of building | – | – | not yet |
 | GitHub checks | yes | file validated | – | – | **never run** |
 
+## Found and fixed in the last round
+- Text typed quickly after opening a dialog could land in its first field (Notes into the title): the dialog took the focus back.
+- A large account couldn't read its own backup file (over 5 MB), and large imports froze the page. 18,000 records (7.8 MB) now take about 9 seconds until they are in the account (test server on the same PC).
+- Previews could have used the live database, and a push of the branch would not have started the checks.
+
 ## Order
-- [ ] 1. Push `margin-2.0`, open a pull request, all checks green
+- [ ] 1. Push `margin-2.0` (this starts the checks), all green, then open a pull request
 - [ ] 2. Set up the backup, make one, practise restoring it
 - [ ] 3. Migrations, emails, preview test, deploy, smoke test: [PRODUCTION_DEPLOYMENT_RUNBOOK.md](PRODUCTION_DEPLOYMENT_RUNBOOK.md)
 - [ ] 4. Go through [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) and decide that each is acceptable
@@ -31,5 +37,5 @@
 
 ## Protect main
 GitHub → Settings → Rules → Rulesets → new branch ruleset for `main`, Active: restrict deletions, block force pushes, require a pull request, require the checks
-`Types, lint, unit and database tests, build`, `Browser tests (chrome)` and `Browser tests (firefox, webkit, phone)`.
+`Types, lint, unit and database tests, build`, `Browser tests (chrome)`, `Browser tests (firefox)` and `Browser tests (webkit, phone)`.
 Code security: secret scanning with push protection, Dependabot alerts. The repository is public: no personal data in issues or commits.

@@ -59,7 +59,8 @@ export function accountRepositories(engine: Engine, userId: string): RepositoryM
   /** Where subjects from sample, guest or imported data ended up, so the records after them link correctly. */
   const moved = new Map<string, string>()
   // Ids must be unique across everyone's data, so ids made elsewhere become this person's own.
-  const own = async (c: CollectionName, id: string) => isUuid(id) && engine.item(c, id) ? id : stableUuid(userId, id)
+  // (`have`: looked up once per import. Asking the engine for every record re-reads all unsent work each time: minutes for thousands.)
+  const own = async (have: Set<string>, id: string) => isUuid(id) && have.has(id) ? id : stableUuid(userId, id)
 
   return everyCollection((name): Repository<BaseEntity> => {
     const list = () => engine.list(name) as BaseEntity[]
@@ -80,26 +81,28 @@ export function accountRepositories(engine: Engine, userId: string): RepositoryM
       async restore(item) { put([item]); return item },
       async removeWhere(pred) { const ids = list().filter(pred).map(x => x.id); if (ids.length) engine.remove(name, ids); return ids.length },
       async seed(items, keepIds) {
-        const add: Rec[] = []
+        const add: Rec[] = [], ids = (c: CollectionName) => new Set(engine.list(c).map(x => x.id)), have = ids(name)
         if (name === 'subjects') {
           const byName = new Map(engine.list('subjects').map(s => [nameKey(s), s.id]))
           for (const s of items as Rec[]) {
-            const there = byName.get(nameKey(s)), id = there ?? await own('subjects', s.id)   // same name: use the one that's there
+            const there = byName.get(nameKey(s)), id = there ?? await own(have, s.id)   // same name: use the one that's there
             moved.set(s.id, id)
             if (!there) { byName.set(nameKey(s), id); add.push({ ...s, id }) }
           }
         } else {
-          const subjects = new Set(engine.list('subjects').map(s => s.id))
+          const subjects = ids('subjects')
           for (const x of items as Rec[]) {
-            const id = keepIds ? x.id : await own(name, x.id), next: Rec = { ...x, id }
-            if (engine.item(name, id)) continue
-            if (x.subjectId) { const s = moved.get(x.subjectId as string) ?? await own('subjects', x.subjectId as string); if (subjects.has(s)) next.subjectId = s; else delete next.subjectId }
+            const id = keepIds ? x.id : await own(have, x.id), next: Rec = { ...x, id }
+            if (have.has(id)) continue
+            have.add(id)
+            if (x.subjectId) { const s = moved.get(x.subjectId as string) ?? await own(subjects, x.subjectId as string); if (subjects.has(s)) next.subjectId = s; else delete next.subjectId }
             if (x.seriesId) next.seriesId = await stableUuid(userId, x.seriesId as string)
             add.push(next)
           }
         }
-        if (add.length) put(add)
-        return add.length
+        const now = ids(name), left = add.filter(x => !now.has(x.id))   // (one may have arrived from another device meanwhile)
+        if (left.length) put(left)
+        return left.length
       },
     }
   })

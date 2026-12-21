@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Account, defaults, device, rec, type Fault } from '../support/world'
+import { accountRepositories } from '../../src/services/repository'
 
 const down: Fault = () => 'before', up: Fault = () => null
 
@@ -18,13 +19,13 @@ describe('never loses work', () => {
   it('C2: an upload that breaks part-way through finishes later, without duplicates', async () => {
     const acc = new Account(), a = device(acc)
     const s = a.add('subjects', { name: 'Maths' })
-    for (let i = 0; i < 250; i++) a.add('tasks', { title: `t${i}`, subjectId: s.id })
+    for (let i = 0; i < 900; i++) a.add('tasks', { title: `t${i}`, subjectId: s.id })   // three packets, the second one breaks
     a.add('goals', { title: 'mine' })
     let k = 0; a.net.fault = op => op === 'insert' && ++k === 3 ? 'after' : k > 3 ? 'before' : null
     await a.engine.start()
     expect(a.engine.overview().status).toBe('offline'); expect(acc.tables.goals.size).toBe(0)
     a.net.fault = up; await a.engine.flush()
-    expect([acc.tables.tasks.size, acc.tables.goals.size, a.engine.overview().pending]).toEqual([250, 1, 0])
+    expect([acc.tables.tasks.size, acc.tables.goals.size, a.engine.overview().pending]).toEqual([900, 1, 0])
     expect(a.notices).toEqual([])
   })
   it('H1: a finished timer keeps its time when saving fails', async () => {
@@ -229,4 +230,21 @@ for (const old of [false, true]) it(`300 random runs: three devices agree in the
       if (texts.length && !deleted.has(t.id)) expect(texts.some(x => kept.has(x)), `seed ${seed}`).toBe(true)
     }
   }
+})
+
+it('importing thousands of records does not re-read the unsent work for every single one', async () => {
+  const acc = new Account(), a = device(acc); await a.engine.start()
+  const uid = '11111111-0000-4000-8000-000000000001', at = '2026-01-01T00:00:00.000Z', make = (k: string, more: object) => Array.from({ length: 2000 }, (_, i) => ({ id: `${k}${i}`, origin: 'user', createdAt: at, updatedAt: at, title: `${k} ${i}`, ...more }))
+  let reads = 0; const get = a.store.get.bind(a.store); a.store.get = k => { if (k === 'pending') reads++; return get(k) }
+  const repos = accountRepositories(a.engine, uid), tasks = make('t', { priority: 'low', category: 'reading', completed: false }), sessions = make('s', { date: '2026-01-01', plannedMinutes: 50, actualSeconds: 1, status: 'completed' })
+  expect(await repos.tasks.seed([...tasks, tasks[0]] as never)).toBe(2000); expect(await repos.sessions.seed(sessions as never)).toBe(2000); expect(await repos.tasks.seed(tasks as never)).toBe(0)   // (twice in the file, or already there: added once)
+  expect(reads).toBeLessThan(40)
+  await a.engine.flush(); expect([acc.tables.tasks.size, acc.tables.sessions.size, a.engine.overview().pending]).toEqual([2000, 2000, 0])
+})
+
+it('one record the account refuses is found among hundreds without sending them one by one', async () => {
+  const acc = new Account(), a = device(acc), insert = a.net; for (let i = 0; i < 400; i++) a.add('tasks', { title: `t${i}`, subjectId: undefined })
+  const bad = a.engine.list('tasks')[123].id; let sending: string[] = []
+  a.onInsert = ids => { sending = ids }; insert.fault = op => op === 'insert' && sending.includes(bad) ? { status: 400, code: '23514' } : null
+  await a.engine.start(); expect(acc.tables.tasks.size).toBe(399); expect(a.engine.overview()).toMatchObject({ status: 'problem', pending: 1 }); expect(a.calls.filter(c => c.startsWith('insert')).length).toBeLessThan(25)
 })

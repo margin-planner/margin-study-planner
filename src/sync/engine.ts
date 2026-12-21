@@ -74,7 +74,7 @@ export interface EngineDeps {
 
 /** Changes that were being saved while we looked can appear a little late: look back this far each time. */
 const OVERLAP = 60_000
-const FIRST_RETRY = 3_000, LONGEST_RETRY = 300_000, BATCH = 100
+const FIRST_RETRY = 3_000, LONGEST_RETRY = 300_000, BATCH = 400
 const DELETE_ORDER = [...COLLECTIONS].reverse()
 const keyOf = (c: CollectionName, id: string) => `${c}:${id}`
 const split = (key: string) => { const i = key.indexOf(':'); return [key.slice(0, i) as CollectionName, key.slice(i + 1)] as const }
@@ -322,7 +322,9 @@ export function createEngine(d: EngineDeps) {
       if (e.code === '23503' && sending.length === 1 && dropDeadLinks(c, sending[0].id)) return create(c, ids)
       if (passing(e) && !(e.code === '23503' && sending.length > 1)) throw e
       if (sending.length === 1) return refuse(c, sending[0].id, e)
-      for (const id of ids) await create(c, [id])                                  // find the one that is refused
+      const half = ids.length >> 1                                                 // find the ones that are refused
+      await create(c, ids.slice(0, half))
+      if (alive) await create(c, ids.slice(half))
       return
     }
     if (!alive) return

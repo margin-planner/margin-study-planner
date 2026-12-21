@@ -68,6 +68,15 @@ test('a stray click or Escape does not throw away what was typed', async ({ page
   await page.getByRole('button', { name: 'New task' }).first().click(); await d.getByLabel('Title').fill('A long thought'); await page.mouse.click(5, 5); await expect(d.getByText('Discard what you typed?')).toBeVisible(); await d.getByRole('button', { name: 'Keep editing' }).click(); await expect(d.getByLabel('Title')).toHaveValue('A long thought')
   await page.keyboard.press('Escape'); await d.getByRole('button', { name: 'Discard' }).click(); await expect(d).toHaveCount(0); await page.getByRole('button', { name: 'New task' }).first().click(); await expect(d.getByLabel('Title')).toHaveValue(''); await d.getByLabel('Title').fill('x'); await d.getByRole('button', { name: 'Cancel' }).click(); await expect(d).toHaveCount(0)
 })
+test('someone quicker than an opening dialog keeps their field: the text for Notes never lands in the title', async ({ page }) => {
+  await visit(page, 'tasks'); await quickAdd(page, 'essay')
+  expect(await page.evaluate(async () => {
+    [...document.querySelectorAll('button')].find(b => b.textContent!.startsWith('essay'))!.click()
+    while (!document.querySelector('#t-notes')) await new Promise(z => setTimeout(z))
+    document.querySelector<HTMLElement>('#t-notes')!.focus(); await new Promise(z => setTimeout(z, 200)); return document.activeElement!.id
+  })).toBe('t-notes')
+  await page.getByRole('button', { name: 'Cancel' }).click(); await page.getByRole('button', { name: /^essay/ }).click(); await expect(page.getByLabel('Title')).toBeFocused()   // otherwise it starts in the first field
+})
 test('thousands of tasks stay quick, and all can be reached', async ({ page }) => {
   await visit(page); await page.evaluate(() => { const at = new Date().toISOString(); localStorage.setItem('margin:v1:tasks', JSON.stringify({ v: 1, savedAt: '', data: Array.from({ length: 5000 }, (_, i) => ({ id: crypto.randomUUID(), origin: 'user', createdAt: at, updatedAt: at, title: `Task ${i}`, priority: 'low', category: 'admin', completed: false })) })) })
   const t = Date.now(); await go(page, 'tasks'); await expect(page.getByRole('checkbox')).toHaveCount(100); expect(Date.now() - t).toBeLessThan(5000); await page.getByRole('button', { name: 'Show more (4900 left)' }).click(); await expect(page.getByRole('checkbox')).toHaveCount(300)

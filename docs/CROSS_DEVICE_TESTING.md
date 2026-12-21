@@ -19,8 +19,11 @@ Each "device" is a separate browser profile; they share only the account. The se
 
 Run in Chrome and WebKit (Safari's engine) here, and also set up for Firefox on GitHub.
 
+One Playwright project after the other: at the same time they slow each other down until tests time out. On GitHub each has its own computer, unit tests run in two time zones, and the database
+tests run once, on a real Postgres (locally they also run in memory with `npm test`). No test was removed for this.
+
 ## By hand, with real accounts and devices
-For what a stand-in can't prove. After the migrations and email are set up; first on the Vercel preview, then live. Test accounts only. "Not tested" is a valid result, a guess isn't.
+For what a stand-in can't prove. After the migrations and email are set up; first on the Vercel preview with a test project (see the [runbook](PRODUCTION_DEPLOYMENT_RUNBOOK.md)), then live. Test accounts only. "Not tested" is a valid result, a guess isn't.
 
 | # | Check | Expected | Date, device, result |
 |---|---|---|---|

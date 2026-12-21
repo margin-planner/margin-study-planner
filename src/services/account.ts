@@ -225,8 +225,8 @@ async function guestWork(userId: string) {
   const lists = await Promise.all(COLLECTIONS.map(async n => [n, await localRepositories[n].list() as Linked[]] as const))
   const out: [CollectionName, Linked[]][] = []
   for (const [n, xs] of lists) {
-    const mine: Linked[] = []
-    for (const x of xs) if (x.origin === 'user' && !engine?.item(n, x.id) && !engine?.item(n, await stableUuid(userId, x.id))) mine.push(x)
+    const mine: Linked[] = [], have = new Set(engine?.list(n).map(x => x.id))
+    for (const x of xs) if (x.origin === 'user' && !have.has(x.id) && !have.has(await stableUuid(userId, x.id))) mine.push(x)
     out.push([n, mine])
   }
   const needed = new Set(out.flatMap(([, xs]) => xs.map(x => x.subjectId)))
@@ -246,10 +246,10 @@ export async function addGuestWork() {
   for (const [c, xs] of work) if (xs.length) await repos[c].seed(xs as never)
   // Which record in the account each guest record became. (Written only now: "saved" must mean saved WITH them.)
   const names = new Map(e.list('subjects').map(x => [String(x.name).trim().toLowerCase(), x.id])), moved: Moved = []
-  for (const [c, xs] of work) for (const x of xs) {
-    const own = await stableUuid(state.userId, x.id), id = [x.id, own].find(i => e.item(c, i)) ?? names.get(String((x as { name?: string }).name).trim().toLowerCase())
+  for (const [c, xs] of work) { const have = new Set(e.list(c).map(x => x.id)); for (const x of xs) {
+    const own = await stableUuid(state.userId, x.id), id = [x.id, own].find(i => have.has(i)) ?? names.get(String((x as { name?: string }).name).trim().toLowerCase())
     if (id) moved.push([c, x.id, x.updatedAt, id])
-  }
+  } }
   kv.set('moved-2', moved)
   guestItems = 0; emit()
   void e.flush()

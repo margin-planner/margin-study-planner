@@ -59,6 +59,18 @@ confirming a new address and signing in.
 6. **Sign In / Providers → Email:** OTP length `6`, OTP expiration `600`.
 7. **Rate Limits:** emails per hour starts at 30 with a custom sender. 60 is a reasonable start; Resend's free plan stops at 100 a day.
 
+## Before opening it to everybody
+- Anyone can type any address, and each try costs one of the emails of that hour. Supabase allows one email per address and minute, and the hourly limit protects the bill, but somebody could use it up for all.
+  If that happens: Supabase → Authentication → Attack Protection → CAPTCHA. **Don't switch it on before Margin supports it:** it would stop every sign-in.
+- Keep "Allow new users to sign up" on: a first sign-in creates the account.
+
+- **Keep "Confirm email" on.** Margin has no passwords, but Supabase's email sign-in also answers direct password sign-ups. With confirmation on, such an account can't be used until its
+  owner confirms the address, and Supabase then discards the stranger's password (read in the source of Supabase Auth, 21 December 2026).
+
+## What Margin doesn't have
+Google sign-in, passwords and password reset don't exist in Margin, on purpose: a code by email covers signing up, confirming the address, signing in and getting back in. So there is nothing to set up for them.
+Leave the other providers in Supabase off.
+
 ## Check it
 Sign in with a Gmail, an Outlook and a school address that have never used Margin. The code should arrive within a
 minute and not in spam. In Gmail, "Show original" should say PASS for SPF, DKIM and DMARC. A wrong code must be refused, and an old one after 10 minutes.

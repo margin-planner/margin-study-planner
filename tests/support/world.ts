@@ -42,13 +42,13 @@ export function device(account: Account, opts: { fault?: Fault; kv?: Map<string,
     list: async (c, since, onPage) => { const rows = await net('list', c, () => [...t[c].values()].filter(r => !since || r.updatedAt >= since)); rowsRead.n += rows.length; onPage?.(rows); return rows },
     ids: c => net('ids', c, () => [...t[c].keys()]),
     get: (c, id) => net('get', c, () => t[c].get(id) ?? null),
-    insert: (c, items) => net('insert', c, () => {
+    insert: (c, items) => (self.onInsert(items.map(x => x.id)), net('insert', c, () => {
       for (const x of items.filter(i => !t[c].has(i.id))) {   // like ON CONFLICT DO NOTHING: existing ids aren't checked
         if (c === 'subjects' && [...t.subjects.values()].some(s => s.id !== x.id && String(s.name).toLowerCase() === String(x.name).toLowerCase())) throw syncError(409, 'dup', '23505')
         if (x.subjectId && !t.subjects.has(x.subjectId as string)) throw syncError(409, 'fk', '23503')
       }
       return items.filter(x => !t[c].has(x.id)).map(x => { const r = { ...structuredClone(x), updatedAt: account.version() }; t[c].set(x.id, r); return r })
-    }),
+    })),
     update: (c, id, v, patch) => net('update', c, () => {
       const r = t[c].get(id)
       if (!r || r.updatedAt !== v) return null
@@ -71,7 +71,8 @@ export function device(account: Account, opts: { fault?: Fault; kv?: Map<string,
     kv: { get: k => { const v = store.get(k); return v === undefined ? null : JSON.parse(v) }, set: (k, v) => { store.set(k, JSON.stringify(v)) }, remove: k => { store.delete(k) } },
     remote, defaults, onChange() {}, onOverview() {}, onNotice: n => notices.push(n), exclusive: job => job(), later: () => 0, cancel() {}, now: opts.now ?? Date.now, random: () => 0.5,
   })
-  return { engine, notices, calls, rowsRead, store, net: state, add: (c: CollectionName, r: Partial<Rec>) => { const x = rec(r); engine.put(c, [x]); return x }, edit: (c: CollectionName, id: string, p: Partial<Rec>) => engine.put(c, [{ ...engine.item(c, id)!, ...p }]) }
+  const self = { onInsert: (_ids: string[]) => {}, engine, notices, calls, rowsRead, store, net: state, add: (c: CollectionName, r: Partial<Rec>) => { const x = rec(r); engine.put(c, [x]); return x }, edit: (c: CollectionName, id: string, p: Partial<Rec>) => engine.put(c, [{ ...engine.item(c, id)!, ...p }]) }
+  return self
 }
 let n = 0
 export const rec = (r: Partial<Rec>): Rec => ({ id: `r${++n}`, origin: 'user', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', ...r })

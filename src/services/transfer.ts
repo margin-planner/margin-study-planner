@@ -10,7 +10,9 @@ import { newId, stableUuid } from './ids'
 import { exportData } from '.'
 
 /** Getting data in and out: Margin's own backup file (JSON) and calendar files (ICS). */
-const BIGGEST = 5_000_000, MOST = 20_000
+// (An account may hold 20,000 records of one kind, so its own backup must fit.)
+const BIGGEST = { backup: 50_000_000, calendar: 5_000_000 }, MOST = 85_000
+export const checkSize = (kind: keyof typeof BIGGEST, size: number) => { if (size > BIGGEST[kind]) throw new Error(`That file is too large (${BIGGEST[kind] / 1e6} MB at most).`) }
 const ORDER: CollectionName[] = ['subjects', 'timetable', 'tasks', 'events', 'sessions', 'goals']
 
 function save(name: string, type: string, text: string) {
@@ -25,7 +27,7 @@ export interface Plan { items: [CollectionName, BaseEntity[]][]; total: number; 
 
 /** Read a backup without changing anything yet, so the person can see what would happen. */
 export async function readBackup(text: string): Promise<Plan> {
-  if (text.length > BIGGEST) throw new Error('That file is too large (5 MB at most).')
+  checkSize('backup', text.length)
   let file: { app?: string; version?: number; data?: Record<string, unknown> }
   try { file = JSON.parse(text) } catch { throw new Error("That file isn't a Margin backup.") }
   if (file?.app !== 'margin' || file.version !== 1 || !file.data || typeof file.data !== 'object') throw new Error("That file isn't a Margin backup.")
@@ -61,7 +63,7 @@ async function owner() {
   return me
 }
 export async function readCalendar(text: string): Promise<Plan & { skipped: number }> {
-  if (text.length > BIGGEST) throw new Error('That file is too large (5 MB at most).')
+  checkSize('calendar', text.length)
   const { events, skipped } = readIcs(text, today()), me = await owner(), now = new Date().toISOString(), plan: Plan & { skipped: number } = { items: [], total: 0, there: 0, bad: [], skipped }
   if (events.length > MOST) throw new Error('That file has too many events.')
   const have = store.get('events'), ids = new Set<string>(have.map(e => e.id)), mine = new Set([...have, ...store.get('tasks'), ...store.get('timetable')].map(x => `${x.id}@margin`))

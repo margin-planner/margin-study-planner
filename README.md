@@ -22,7 +22,8 @@ Without keys Margin runs in guest mode. For accounts, copy `.env.example` to `.e
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase → Project Settings → API Keys (the **publishable** key) |
 
 Both end up in the website's code, which is fine for these two. The secret / `service_role` key must
-never be used in this project. On Vercel, set the same two and redeploy: they are read when building.
+never be used in this project. On Vercel, set the same two for **Production** and redeploy: they are read when building.
+Previews of branches never use the live project; see [the runbook](docs/PRODUCTION_DEPLOYMENT_RUNBOOK.md).
 
 ## Check it
 
@@ -36,7 +37,7 @@ never be used in this project. On Vercel, set the same two and redeploy: they ar
 No test touches the real Supabase project. Database tests run the files in `supabase/migrations/` in a
 temporary Postgres in memory. Browser tests use `tests/support/fake-supabase.ts`, a stand-in that answers
 like Supabase from that same database. It can't prove that the live project is set up correctly: check a
-real sign-in after every change to authentication ([docs/CROSS_DEVICE_TESTING.md](docs/CROSS_DEVICE_TESTING.md)). GitHub runs all of this on every pull request.
+real sign-in after every change to authentication ([docs/CROSS_DEVICE_TESTING.md](docs/CROSS_DEVICE_TESTING.md)). GitHub runs all of this on every push to a `margin-*` branch and every pull request.
 The first time, run `npx playwright install firefox webkit`. WebKit is Safari's engine, not Safari itself.
 
 ## How it fits together
@@ -86,6 +87,7 @@ own-row policies for new tables, extend `tests/db/`, run `npm test`, then run th
 | [SYNC_ENGINE](docs/SYNC_ENGINE.md) | How devices stay the same, and what happens when they disagree |
 | [DATA_OWNERSHIP_AND_SECURITY](docs/DATA_OWNERSHIP_AND_SECURITY.md) | Who may do what, sessions, what is stored where |
 | [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md) | What Margin can't do, or not well |
+| [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | Messages and problems, what they mean and what to do |
 | [BACKUP_AND_RECOVERY](docs/BACKUP_AND_RECOVERY.md) | Our own backups, and getting everything back |
 | [DRIFTWISE_DATABASE_COMPARISON](docs/DRIFTWISE_DATABASE_COMPARISON.md) | An honest comparison |
 

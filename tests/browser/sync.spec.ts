@@ -110,7 +110,7 @@ test("a tab that still shows A never sends A's work to B, who signed in in anoth
   const restore = await cut(page); await quickAdd(page, 'unsent of a')
   // Another tab replaced the sign-in while this one was cut off, so it never heard about it.
   const other = await (await fetch(`${API}/test/session?email=${encodeURIComponent(b)}`)).json(), quiet = await context.newPage(); await quiet.goto('./robots.txt'); await quiet.evaluate(s => localStorage.setItem('sb-127-auth-token', JSON.stringify(s)), other)
-  await restore(); await page.evaluate(() => dispatchEvent(new Event('online'))); await expect(page.getByText('unsent of a')).toHaveCount(0); await synced(page)
+  await restore(); await page.evaluate(() => dispatchEvent(new Event('online'))).catch(() => { /* it noticed by itself and is already starting again as B */ }); await expect(page.getByText('unsent of a')).toHaveCount(0); await synced(page)
   expect(await inAccount(b, 'tasks')).toEqual([]); expect((await inAccount(a, 'tasks')).map(t => t.title)).toEqual(['first of a'])
   const uid = (await inAccount(a, 'tasks'))[0].user_id; expect((await stored(page, `acct:${uid}:tasks`)).map((t: { title: string }) => t.title)).toEqual(['first of a', 'unsent of a'])
 })
@@ -130,6 +130,6 @@ test('a very long note from the old version stays visible, and the reason it can
 
 test('importing the same backup into an account twice adds nothing the second time', async ({ page }) => {
   const me = someone(); await visit(page); await signIn(page, me); await go(page, 'preferences'); const at = new Date().toISOString(), file = JSON.stringify({ app: 'margin', version: 1, data: { subjects: [{ id: 's-x', origin: 'user', createdAt: at, updatedAt: at, name: 'Latin', color: '#112233', weeklyTargetMinutes: 60 }], tasks: [{ id: 't-x', origin: 'user', createdAt: at, updatedAt: at, title: 'verbs', subjectId: 's-x', priority: 'low', category: 'reading', completed: false }] } })
-  const pick = () => page.getByTestId('import-file').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(file) }); await pick(); await page.getByRole('button', { name: 'Add 2 items' }).click(); await synced(page)
+  const pick = () => page.getByTestId('import-file').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(file) }); await pick(); await page.getByRole('button', { name: 'Add 2 items' }).click(); await expect(page.getByText('Added 2 items')).toBeVisible(); await synced(page)
   const [s] = await inAccount(me, 'subjects'), [t] = await inAccount(me, 'tasks'); expect(t.subject_id).toBe(s.id); await pick(); await expect(page.getByRole('button', { name: 'Nothing to add' })).toBeVisible()
 })

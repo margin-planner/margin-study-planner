@@ -18,7 +18,8 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   useEffect(() => {
     if (!open) return
     const prev = document.activeElement as HTMLElement | null
-    const t = setTimeout(() => { const p = panel.current; (p?.querySelector<HTMLElement>('[data-autofocus]') ?? p?.querySelector<HTMLElement>('input, select, textarea') ?? p?.querySelector<HTMLElement>('button'))?.focus() }, 30)
+    // Not when the person was quicker and is already in another field: their typing would land in the wrong one.
+    const t = setTimeout(() => { const p = panel.current; if (!p?.contains(document.activeElement)) (p?.querySelector<HTMLElement>('[data-autofocus]') ?? p?.querySelector<HTMLElement>('input, select, textarea') ?? p?.querySelector<HTMLElement>('button'))?.focus() }, 30)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); close.current() }
       if (e.key === 'Tab' && panel.current) {

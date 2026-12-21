@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { CalendarArrowDown, CalendarArrowUp, Download, Upload } from 'lucide-react'
-import { applyBackup, applyCalendar, downloadBackup, downloadCalendar, readBackup, readCalendar, type Plan } from '../services/transfer'
+import { applyBackup, applyCalendar, checkSize, downloadBackup, downloadCalendar, readBackup, readCalendar, type Plan } from '../services/transfer'
 import { Button } from './ui'
 import { Modal } from './ui/Modal'
 import { toast } from './ui/Toast'
@@ -13,7 +13,7 @@ export function DataPanel({ row }: { row: (label: string, hint: string, control:
   const read = async (f?: File) => {
     if (!f) return
     try {
-      if (f.size > 5_000_000) throw new Error('That file is too large (5 MB at most).')
+      checkSize(kind.current, f.size)
       const text = await f.text()
       setPlan({ ...(kind.current === 'backup' ? await readBackup(text) : await readCalendar(text)), kind: kind.current })
     } catch (e) { toast((e as Error).message, undefined, 6000) }
@@ -21,6 +21,7 @@ export function DataPanel({ row }: { row: (label: string, hint: string, control:
   const add = async () => {
     if (!plan || busy) return
     setBusy(true)
+    await new Promise(z => setTimeout(z, 30))   // let "Adding…" appear first: thousands of records take a moment
     try { const n = await (plan.kind === 'backup' ? applyBackup(plan) : applyCalendar(plan)); toast(`Added ${n} ${n === 1 ? 'item' : 'items'}`); setPlan(null) } finally { setBusy(false) }
   }
   return (

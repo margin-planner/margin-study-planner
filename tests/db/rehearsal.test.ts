@@ -29,6 +29,20 @@ async function used() {
 const contents = async (d: Db) => Object.fromEntries(await Promise.all(TABLES.map(async t => [t, (await d.query<{ h: string }>(`select md5(string_agg((to_jsonb(x) - '{importance,estimate_minutes,repeat,repeat_until,series_id,period_start,history}'::text[])::text, '|' order by to_jsonb(x)::text)) h from public.${t} x`)).rows[0].h])))
 const report = async (d: Db) => JSON.parse((await d.query<{ report: string }>(file('checks/inspect.sql'))).rows[0].report)
 
+const verdict = async (d: Db) => (await d.query<{ what: string; result: string }>(file('checks/after_migrations.sql'))).rows
+
+it('the check to run after the migrations is all "ok" then, and notices what is missing or was changed', async () => {
+  const d = await used(), bad = async () => (await verdict(d)).filter(r => r.result !== 'ok').map(r => r.what)
+  expect((await bad()).length).toBeGreaterThan(5)
+  for (const f of migrations.slice(1)) await d.exec(file(`migrations/${f}`))
+  expect(await verdict(d)).toHaveLength(15); expect(await bad()).toEqual([])
+  for (const [harm, what] of [
+    ['alter table public.tasks disable row level security', /Row Level Security/], ['create policy extra on public.goals for select to anon using (true)', /32 policies/], ['grant select on public.goals to anon', /Visitors/],
+    ['grant select on public.goals to service_role', /secret server key/], ['alter table public.goals disable trigger user', /version guard/], ['grant execute on function public.sync_state() to anon', /signed-in people only/], ['drop index public.tasks_sync_idx', /indexes/],
+  ] as const) { await d.exec('begin'); await d.exec(harm); expect((await bad()).some(w => what.test(w)), harm).toBe(true); await d.exec('rollback') }
+  expect(await bad()).toEqual([])
+})
+
 it('applying the new migrations changes no existing value, and the checks before and after agree', async () => {
   const d = await used(), rows = await contents(d), before = await report(d)
   expect(Object.values(before.over_new_limits)).toEqual([0, 0, 0, 0, 0, 0])
@@ -37,7 +51,7 @@ it('applying the new migrations changes no existing value, and the checks before
   expect(await contents(d)).toEqual(rows); expect(after.rows).toEqual(before.rows); expect(after.policies).toEqual(before.policies); expect(after.tables).toEqual(before.tables)
   expect(after.functions.delete_my_account).toMatchObject({ definer: true, anon_can_run: false, authenticated_can_run: true }); expect(after.functions.limit_rows.anon_can_run).toBe(false)
   // (profiles and user_settings: single columns may be updated, which this list doesn't show; see security.test.ts)
-  for (const t of TABLES) expect(after.grants[t], t).toEqual({ anon: null, authenticated: ['profiles', 'user_settings'].includes(t) ? 'SELECT' : 'SELECT,INSERT,UPDATE,DELETE' })
+  for (const t of TABLES) expect(after.grants[t], t).toEqual({ anon: null, service_role: null, authenticated: ['profiles', 'user_settings'].includes(t) ? 'SELECT' : 'SELECT,INSERT,UPDATE,DELETE' })
   // The limits can also be confirmed for the old rows, which proves none of them is over.
   for (const [t, c] of [['subjects', 'subjects_sizes'], ['tasks', 'tasks_sizes'], ['timetable_slots', 'timetable_slots_sizes'], ['calendar_events', 'calendar_events_sizes'], ['calendar_events', 'calendar_events_times'], ['study_sessions', 'study_sessions_sizes'], ['goals', 'goals_sizes']]) await d.exec(`alter table public.${t} validate constraint ${c}`)
 })

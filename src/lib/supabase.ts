@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isTestCopy } from './live'
 
 /**
  * The one Supabase client, loaded only when it is needed (signing in, or already signed in),
@@ -11,7 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
  */
 const url = import.meta.env.VITE_SUPABASE_URL?.trim()
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
-export const supabaseConfigured = !!(url && key)
+export const supabaseConfigured = !!(url && key) && !isTestCopy(url, location.hostname)
 
 /** Same name supabase-js picks by itself, so people who are already signed in stay signed in. */
 const SESSION_KEY = url ? `sb-${new URL(url).hostname.split('.')[0]}-auth-token` : ''
@@ -37,7 +38,7 @@ const fetchWithTimeout: typeof fetch = (input, init) => {
 
 let client: Promise<SupabaseClient> | null = null
 export function getClient(): Promise<SupabaseClient> {
-  if (!url || !key) return Promise.reject(new Error('Accounts are not set up.'))
+  if (!url || !key || !supabaseConfigured) return Promise.reject(new Error('Accounts are not set up.'))
   return client ??= import('@supabase/supabase-js').then(({ createClient }) => createClient(url, key, {
     auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: SESSION_KEY },
     global: { fetch: fetchWithTimeout },

@@ -31,6 +31,7 @@ Margin signs people in **by email only**, with a code or a link. There is no Goo
 - Nothing personal is in web addresses, in the offline cache, or sent to any log service. The browser's own console may show error texts from the database, without contents.
 
 - The page may only talk to Margin's own Supabase project (`connect-src` in `vercel.json`), so even a foreign script could not send data elsewhere that way. A preview with another project needs its address there.
+- Test copies of the site can't reach the live database: a preview built with the live keys drops them, and the browser checks the address again (`src/lib/live.ts`). The build stops if a `VITE_` setting holds a secret key.
 - Queries are built by Supabase's client with parameters; the database functions take no input. There is no place to inject SQL.
 - Margin uses no Supabase Storage, Realtime or Edge Functions.
 

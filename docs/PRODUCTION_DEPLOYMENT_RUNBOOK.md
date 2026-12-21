@@ -8,14 +8,15 @@ Never put a key or password in this repository, an issue or a chat.
 |---|---|
 | Site | Vercel project `margin-study-planner`, https://margin-study-planner-pied.vercel.app. Deploys by itself when `main` changes |
 | Database and sign-in | Supabase project `mwipanothchzegtvxvnj` (free plan, Postgres 17.12, no backups, pauses after about a week without use) |
-| Settings of the site | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`. Built into the public files, so only ever the publishable key. A change needs a new deployment |
-| Preview | Every branch on GitHub gets its own address. **It uses the same database as the live site** unless Preview gets its own two values |
+| Settings of the site | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`. Built into the public files, so only ever the publishable key; the build stops if it is given a secret one. A change needs a new deployment |
+| Preview | Every branch on GitHub gets its own address. **It never uses the live database:** built with the live project's values it has no accounts, only guest mode (`src/lib/live.ts`, checked when building and again in the browser). To try accounts there, give Preview a test project (step 5). Branches from before 2.0 don't have this protection |
+| Live address | `margin-study-planner-pied.vercel.app` is written in `src/lib/live.ts`. If Vercel ever gives the site another `vercel.app` address, change it there first, or accounts are off on the new one. A domain of your own needs no change |
 | Routes, API, server settings | None. Pages are `#` addresses; there is no server code |
 
 ## 1. Before anything
 - [ ] The commit to release passes all three GitHub checks.
 - [ ] You can sign in to GitHub, Vercel (the login that owns this project) and Supabase.
-- [ ] Vercel → Settings: Root Directory `./`, both variables set for Production **and** Preview. `vercel.json` sets the build, the output folder and all headers.
+- [ ] Vercel → Settings: Root Directory `./`, both variables set for Production **only** (Preview gets a test project's values, or none). `vercel.json` sets the build, the output folder and all headers.
 - [ ] A quiet hour, and nobody else changing the project.
 
 ## 2. Backup
@@ -26,7 +27,7 @@ No drill, no migration.
 ## 3. Migrations
 - [ ] `supabase/checks/inspect.sql`: everything under `over_new_limits` is 0. Keep the result.
 - [ ] Run `0002`, then `0003`, then `0004`, each as a whole ([MIGRATION_GUIDE.md](MIGRATION_GUIDE.md)).
-- [ ] `inspect.sql` again: `policies` the same, `rows` the same or grown, `anon` and `service_role` without rights, `sync_state` and `delete_my_account` present.
+- [ ] `supabase/checks/after_migrations.sql`: all 15 lines say `ok`. `inspect.sql` again: `policies` the same, `rows` the same or grown.
 - [ ] The **current** live site still works: sign in, add, finish and undo a task.
 
 It is safe to pause here for days: the current site works with the new database.
@@ -37,8 +38,11 @@ It is safe to pause here for days: the current site works with the new database.
 - [ ] A code arrives at an address that is not in the Supabase team.
 
 ## 5. Try the release
-- [ ] On the Vercel preview of the pull request, with test accounts: rows 1 to 10 of the list in [CROSS_DEVICE_TESTING.md](CROSS_DEVICE_TESTING.md).
-- [ ] An account from before 2.0 has everything it had.
+- [ ] A **test project**: a second free Supabase project, for example `margin-test`. Run `0001` to `0004` in it, then `after_migrations.sql`. Best done before step 3: it is also the rehearsal of the
+      migrations and, while still empty, of a restore on real Supabase ([BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)). A restore puts real people's data there: delete that project afterwards and make a fresh one for testing.
+- [ ] Vercel → Environment Variables: its address and publishable key, for **Preview** only. On the branch, add its address to `connect-src` in `vercel.json` (take it out again before merging). In the test project: URL Configuration → the preview's address.
+- [ ] On the Vercel preview of the pull request, with test accounts: rows 1, 2 and 4 to 13 of the list in [CROSS_DEVICE_TESTING.md](CROSS_DEVICE_TESTING.md).
+      Real emails from the test project need the sender set up there too; without it only members of the Supabase team get codes.
 
 ## 6. Deploy
 - [ ] Protect `main` ([RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)).
@@ -48,6 +52,7 @@ It is safe to pause here for days: the current site works with the new database.
 ## 7. Smoke test on the live site (10 minutes)
 - [ ] The landing page and all nine pages open; the browser console shows no errors.
 - [ ] As a guest: add a task, reload, it is there.
+- [ ] An account from before 2.0 has everything it had.
 - [ ] Sign in on two devices, change something on one: it is on the other within a minute. Both say "Synced to your account".
 - [ ] Flight mode, add a task, back online: it arrives.
 - [ ] Response headers of the page contain `content-security-policy`. Settings → Data → Download works.
