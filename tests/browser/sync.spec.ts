@@ -119,6 +119,8 @@ test("a tab that still shows A never sends A's work to B, who signed in in anoth
   const restore = await cut(page); await quickAdd(page, 'unsent of a')
   // Another tab replaced the sign-in while this one was cut off, so it never heard about it.
   const other = await (await fetch(`${API}/test/session?email=${encodeURIComponent(b)}`)).json(), quiet = await context.newPage(); await quiet.goto('./robots.txt'); await quiet.evaluate(s => localStorage.setItem('sb-127-auth-token', JSON.stringify(s)), other)
+  // (Until this tab sees the new sign-in it may still send A's work to A, which is right but not what is tested here.)
+  await page.waitForFunction(id => JSON.parse(localStorage.getItem('sb-127-auth-token') ?? '{}').user?.id === id, other.user.id).catch(() => { /* already starting again as B */ })
   await restore(); await page.evaluate(() => dispatchEvent(new Event('online'))).catch(() => { /* it noticed by itself and is already starting again as B */ }); await expect(page.getByText('unsent of a')).toHaveCount(0); await synced(page)
   expect(await inAccount(b, 'tasks')).toEqual([]); expect((await inAccount(a, 'tasks')).map(t => t.title)).toEqual(['first of a'])
   const uid = (await inAccount(a, 'tasks'))[0].user_id; expect((await stored(page, `acct:${uid}:tasks`)).map((t: { title: string }) => t.title)).toEqual(['first of a', 'unsent of a'])
