@@ -8,6 +8,6 @@ const rules = (JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { s
 createServer((q, r) => {
   const path = decodeURIComponent(new URL(q.url!, 'http://x').pathname), file = join(root, path.endsWith('/') ? path + 'index.html' : path)
   if (path.includes('..') || !existsSync(file) || !statSync(file).isFile()) { r.writeHead(404); return r.end('not found') }
-  for (const rule of rules) if (new RegExp(`^${rule.source}$`).test(path)) for (const h of rule.headers) r.setHeader(h.key, h.value.replace('https://*.supabase.co', 'https://*.supabase.co http://127.0.0.1:54399').replace('; upgrade-insecure-requests', ''))
+  for (const rule of rules) if (new RegExp(`^${rule.source}$`).test(path)) for (const h of rule.headers) r.setHeader(h.key, h.value.replace(/https:\/\/\w+\.supabase\.co/, '$& http://127.0.0.1:54399').replace('; upgrade-insecure-requests', ''))
   r.setHeader('content-type', types[extname(file)] ?? 'application/octet-stream'); createReadStream(file).pipe(r)
 }).listen(4188, '127.0.0.1', () => console.log('test site on http://127.0.0.1:4188'))

@@ -118,8 +118,8 @@ test("a tab that still shows A never sends A's work to B, who signed in in anoth
 test('a sign-in that was ended elsewhere is noticed, not shown as "offline" for ever, and unsent work is kept', async ({ page }) => {
   const me = someone(); await visit(page); await signIn(page, me); await go(page, 'tasks'); const restore = await cut(page); await quickAdd(page, 'kept')
   await fetch(`${API}/test/revoke?email=${encodeURIComponent(me)}`); await page.evaluate(() => { const k = 'sb-127-auth-token', s = JSON.parse(localStorage[k]); s.expires_at = 1; s.expires_in = 0; localStorage[k] = JSON.stringify(s) })
-  await restore(); await go(page, 'tasks'); await expect(page.getByText(/You've been signed out. 1 unsaved change is kept/)).toBeVisible(); await expect(page.locator('aside')).toContainText('Saved on this device')
-  await signIn(page, me); await synced(page); expect((await inAccount(me, 'tasks')).map(t => t.title)).toEqual(['kept'])
+  await restore(); await go(page, 'tasks'); const waiting = page.getByText('1 change made in an account is waiting on this device. Sign in to save it.'); await expect(waiting).toBeVisible(); await expect(page.locator('aside')).toContainText('Saved on this device'); await go(page, 'tasks'); await expect(waiting).toBeVisible()   // stays, also after a reload
+  await signIn(page, me); await synced(page); await expect(waiting).toHaveCount(0); expect((await inAccount(me, 'tasks')).map(t => t.title)).toEqual(['kept'])
 })
 
 test('a very long note from the old version stays visible, and the reason it cannot be changed is shown', async ({ page }) => {

@@ -13,7 +13,7 @@ interface Field { check: Check; optional?: boolean }
 
 const text = (max: number, min = 0): Check => v => typeof v === 'string' && (!sizes || v.length <= max) && v.trim().length >= min
 const oneOf = (...xs: unknown[]): Check => v => xs.includes(v)
-const num = (min: number, max: number, whole = true): Check => v => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max && (!whole || Number.isInteger(v))
+const num = (min: number, max: number, whole = true): Check => v => typeof v === 'number' && Number.isFinite(v) && v >= min && (!sizes || v <= max) && (!whole || Number.isInteger(v))
 const bool: Check = v => typeof v === 'boolean'
 const time: Check = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
 const date: Check = v => {

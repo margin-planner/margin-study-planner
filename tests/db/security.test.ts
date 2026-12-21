@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import type { PGlite } from '@electric-sql/pglite'
+import type { Db } from '../support/database'
 import { as, database, migrations } from '../support/database'
 
 const now = () => Math.floor(Date.now() / 1000), A = { sub: '11111111-1111-4111-8111-111111111111', amr: [{ method: 'otp', timestamp: now() }] }, B = { sub: '22222222-2222-4222-8222-222222222222', amr: [{ method: 'otp', timestamp: now() }] }
 const DATA = ['subjects', 'tasks', 'timetable_slots', 'calendar_events', 'study_sessions', 'goals', 'active_timers'], ALL = [...DATA, 'profiles', 'user_settings']
-let db: PGlite, subject: string, session: string
-const addUsers = (d: PGlite) => d.query("insert into auth.users(id, email, raw_user_meta_data) values ($1, 'a@example.test', '{\"display_name\":\"Ann\"}'), ($2, 'b@example.test', '{}')", [A.sub, B.sub])
-const fill = async (d: PGlite) => {
+let db: Db, subject: string, session: string
+const addUsers = (d: Db) => d.query("insert into auth.users(id, email, raw_user_meta_data) values ($1, 'a@example.test', '{\"display_name\":\"Ann\"}'), ($2, 'b@example.test', '{}')", [A.sub, B.sub])
+const fill = async (d: Db) => {
   subject = (await as(d, A, "insert into public.subjects(name, color) values ('Bio', '#112233') returning id")).rows[0].id as string
   await as(d, A, "insert into public.tasks(title, subject_id) values ('t', $1)", [subject]); await as(d, A, "insert into public.timetable_slots(title, weekday, start_time, end_time) values ('x', 1, '09:00', '10:00')")
   await as(d, A, "insert into public.calendar_events(title, event_date, all_day) values ('e', '2026-12-21', true)"); await as(d, A, "insert into public.goals(title, target) values ('g', 5)")

@@ -1,0 +1,41 @@
+# Cross-device testing
+
+## Automatic (`npm run test:browser`)
+Each "device" is a separate browser profile; they share only the account. The server is a stand-in with the real migrations on Postgres 17.
+
+| Checked | Where |
+|---|---|
+| Subjects, tasks with all fields, timetable, exam, goal, timer, name and settings made on A are in the database and on B after signing in | `devices.spec.ts` |
+| A and B see each other's new, changed, finished and deleted records without a reload | `devices.spec.ts` |
+| Browser data wiped, signed in again: everything is back, once | `devices.spec.ts` |
+| Both offline, both restarted, both reconnected: nothing lost or doubled, clashes are asked about | `devices.spec.ts` |
+| Settings changed while the other was offline | `devices.spec.ts` |
+| An idle device downloads under 1.5 kB per look, one changed task under 3 kB, with 1,500 tasks in the account | `devices.spec.ts` |
+| A new device says it is loading, never "No tasks yet" | `devices.spec.ts` |
+| 18,000 records, more than a browser can store; offline work survives a restart | `devices.spec.ts` |
+| "Offline" at once when the connection drops; never "Synced" without the server's answer | `devices.spec.ts` |
+| Two people on one browser, switching, tabs, expired and replaced sign-ins, guest work | `sync.spec.ts`, `account.spec.ts` |
+| Three devices on a bad connection, 1,400 random runs | `tests/unit/engine.test.ts` |
+
+Run in Chrome and WebKit (Safari's engine) here, and also set up for Firefox on GitHub.
+
+## By hand, with real accounts and devices
+For what a stand-in can't prove. After the migrations and email are set up; first on the Vercel preview, then live. Test accounts only. "Not tested" is a valid result, a guess isn't.
+
+| # | Check | Expected | Date, device, result |
+|---|---|---|---|
+| 1 | New Gmail, Outlook and school address ask for a code | Within a minute, not in spam | |
+| 2 | Wrong code; code older than 10 minutes | Clear message, no sign-in | |
+| 3 | Account from before 2.0 signs in | Everything there: compare numbers | |
+| 4 | Make one of everything on a laptop, sign in on a phone | All there | |
+| 5 | Change something on the phone, wait a minute at the laptop | It appears | |
+| 6 | Flight mode on both, change the same task's notes, reconnect | A question with both versions | |
+| 7 | Flight mode: add, finish a timer, restart the phone, reconnect | Saved, nothing lost | |
+| 8 | Two people, two browsers; then the same browser one after the other | Nothing of the other visible | |
+| 9 | Guest makes 3 things, signs in | Asked once, all 3 arrive | |
+| 10 | Clear the browser's data, sign in | Everything back | |
+| 11 | Delete a test account | Gone in Supabase, also its rows | |
+| 12 | Install on Android and iPhone, open in flight mode | Opens with the planner | |
+| 13 | Browser console on every page | No security-policy errors | |
+
+Devices: Chrome, Firefox, Edge and Safari on computers; Chrome on Android; Safari on iPhone and iPad.

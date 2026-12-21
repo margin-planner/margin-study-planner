@@ -21,7 +21,7 @@ export default function Sessions() {
   const [form, setForm] = useState<{ open: boolean; session?: StudySession | null }>({ open: false })
   const [quickSubject, setQuickSubject] = useState('')
   const [quickMinutes, setQuickMinutes] = useState(settings.defaultSessionMinutes)
-  const [showAll, setShowAll] = useState(false)
+  const [shown, setShown] = useState(10)
   const t = today()
   const sub = (id?: string) => subjects.find(s => s.id === id)
 
@@ -134,7 +134,7 @@ export default function Sessions() {
             <table className="w-full text-[13.5px]">
               <thead><tr className="text-left text-[12px] text-muted border-y border-line"><th className="font-medium px-5 py-2">Session</th><th className="font-medium px-3 py-2 hidden sm:table-cell">Subject</th><th className="font-medium px-3 py-2">Date</th><th className="font-medium px-5 py-2 text-right">Time</th></tr></thead>
               <tbody>
-                {(showAll ? history : history.slice(0, 10)).map(h => { const s = sub(h.subjectId); return (
+                {history.slice(0, shown).map(h => { const s = sub(h.subjectId); return (
                   <tr key={h.id} className="border-b border-line last:border-0 hover:bg-surface-2/50 cursor-pointer" onClick={() => setForm({ open: true, session: h })}>
                     <td className="px-5 py-2.5"><button className="font-medium text-left min-h-6" onClick={e => { e.stopPropagation(); setForm({ open: true, session: h }) }}>{h.title}</button>{h.origin === 'sample' && <span className="ml-2"><SampleTag /></span>}</td>
                     <td className="px-3 py-2.5 hidden sm:table-cell"><span className="inline-flex items-center gap-2 text-ink-2"><SubjectDot color={s?.color} />{s?.name ?? '—'}</span></td>
@@ -143,7 +143,7 @@ export default function Sessions() {
                   </tr>) })}
               </tbody>
             </table>
-            {history.length > 10 && <div className="px-5 py-3 border-t border-line"><button className="text-[13px] font-medium text-accent" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show less' : `Show all ${history.length}`}</button></div>}
+            {history.length > 10 && <div className="px-5 py-3 border-t border-line flex gap-5">{history.length > shown && <button className="min-h-6 text-[13px] font-medium text-accent" onClick={() => setShown(n => n + 100)}>Show more ({history.length - shown} left)</button>}{shown > 10 && <button className="min-h-6 text-[13px] text-muted hover:text-ink" onClick={() => setShown(10)}>Show less</button>}</div>}
           </div>
         )}
       </Card>

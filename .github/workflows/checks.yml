@@ -14,7 +14,13 @@ jobs:
   code:
     name: Types, lint, unit and database tests, build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: only-for-this-test }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,6 +31,9 @@ jobs:
       - run: npm test
       - run: npm test
         env: { TZ: America/New_York }
+      - name: Database tests on a real Postgres 17 server
+        run: npx vitest run tests/db
+        env: { TEST_DATABASE_URL: 'postgres://postgres:only-for-this-test@127.0.0.1:5432/postgres' }
       - run: npm run build
       - run: npm audit --audit-level=high
 
@@ -36,7 +45,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: chrome, install: chromium, run: --project=chrome }
+          - { name: chrome, install: chromium, run: --project=chrome --project=before-0004 }
           - { name: 'firefox, webkit, phone', install: firefox webkit, run: --project=firefox --project=webkit --project=phone }
     steps:
       - uses: actions/checkout@v4

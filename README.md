@@ -36,7 +36,7 @@ never be used in this project. On Vercel, set the same two and redeploy: they ar
 No test touches the real Supabase project. Database tests run the files in `supabase/migrations/` in a
 temporary Postgres in memory. Browser tests use `tests/support/fake-supabase.ts`, a stand-in that answers
 like Supabase from that same database. It can't prove that the live project is set up correctly: check a
-real sign-in after every change to authentication ([docs/TEST-PLAN.md](docs/TEST-PLAN.md)). GitHub runs all of this on every pull request.
+real sign-in after every change to authentication ([docs/CROSS_DEVICE_TESTING.md](docs/CROSS_DEVICE_TESTING.md)). GitHub runs all of this on every pull request.
 The first time, run `npx playwright install firefox webkit`. WebKit is Safari's engine, not Safari itself.
 
 ## How it fits together
@@ -69,24 +69,28 @@ pages → services → repository ─┬─ guest:     this browser (margin:v1:t
 
 Add a new numbered file in `supabase/migrations/` (never edit one that has been applied), enable RLS with
 own-row policies for new tables, extend `tests/db/`, run `npm test`, then run the file in the Supabase SQL Editor.
-**Apply migrations before deploying code that needs them.** How, and how to go back: [docs/DATABASE.md](docs/DATABASE.md).
+**Apply migrations before deploying code that needs them.** How, and how to go back: [docs/MIGRATION_GUIDE.md](docs/MIGRATION_GUIDE.md).
 
 | File | Status on the live project |
 |---|---|
 | `0001_initial_schema.sql` | Applied December 2026 |
 | `0002_limits_and_features.sql` | **Not applied.** Needed before deploying Margin 2.0 |
 | `0003_delete_account.sql` | **Not applied.** Needed for "Delete account" |
+| `0004_sync_and_rights.sql` | **Not applied.** Explicit rights, server-kept versions, small syncs |
 
-## Known limits
+## More
 
-- Opening offline shows what is already on this device. Work done offline is sent once the connection is back; two devices only meet through the account.
-- Other devices update when you come back to the tab, not instantly.
-- If the same setting is changed on two devices, the last one wins. Planner records never work like that.
-- Reminders only appear while Margin is open.
-- A browser keeps about 5 MB per site. Margin warns when it is full.
-- The planner is not encrypted in the browser: anyone who can use that browser profile can read it. Sign out on shared computers.
-- Imported calendars: daily and weekly repeats for the next 200 days; of other repeats only the first date.
+| | |
+|---|---|
+| [DATABASE_ARCHITECTURE](docs/DATABASE_ARCHITECTURE.md) | Tables, links, versions, limits, speed |
+| [SYNC_ENGINE](docs/SYNC_ENGINE.md) | How devices stay the same, and what happens when they disagree |
+| [DATA_OWNERSHIP_AND_SECURITY](docs/DATA_OWNERSHIP_AND_SECURITY.md) | Who may do what, sessions, what is stored where |
+| [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md) | What Margin can't do, or not well |
+| [BACKUP_AND_RECOVERY](docs/BACKUP_AND_RECOVERY.md) | Our own backups, and getting everything back |
+| [DRIFTWISE_DATABASE_COMPARISON](docs/DRIFTWISE_DATABASE_COMPARISON.md) | An honest comparison |
+
+To run the database tests on a real server as GitHub does, start a local Postgres 17 and set `TEST_DATABASE_URL` (localhost only).
 
 ## Release
 
-[docs/LAUNCH.md](docs/LAUNCH.md) has the steps, [docs/EMAIL.md](docs/EMAIL.md) the sign-in emails.
+[RELEASE_CHECKLIST](docs/RELEASE_CHECKLIST.md) says what is proven and what isn't, [PRODUCTION_DEPLOYMENT_RUNBOOK](docs/PRODUCTION_DEPLOYMENT_RUNBOOK.md) has the steps, [EMAIL](docs/EMAIL.md) the sign-in emails.

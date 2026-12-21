@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Account, device, rec, type Fault } from '../support/world'
+import { Account, defaults, device, rec, type Fault } from '../support/world'
 
 const down: Fault = () => 'before', up: Fault = () => null
 
@@ -37,8 +37,8 @@ describe('never loses work', () => {
     a.net.fault = up; await a.engine.flush()
     expect([acc.tables.sessions.get(s.id)!.actualSeconds, acc.timer]).toEqual([7200, null])
   })
-  it('a failed first download changes nothing and never deletes local work', async () => {
-    const acc = new Account(), a = device(acc); a.add('tasks', { title: 'x' }); await a.engine.start()
+  it('a download that fails half-way changes nothing and never deletes local work', async () => {
+    const acc = new Account(), a = device(acc, { old: true }); a.add('tasks', { title: 'x' }); await a.engine.start()
     a.net.fault = (op, c) => op === 'list' && c === 'goals' ? 'before' : null; acc.tables.tasks.clear()
     await a.engine.refresh(); expect(a.engine.list('tasks')).toHaveLength(1)
     a.net.fault = up; await a.engine.refresh(); expect(a.engine.list('tasks')).toHaveLength(0)
@@ -135,6 +135,38 @@ it('an edit made after a new record arrived, but its answer got lost, is not dro
   expect(acc.tables.tasks.get(x.id)!.notes).toBe('third'); expect(a.engine.overview()).toMatchObject({ pending: 0, conflicts: [] })
 })
 
+describe('only what changed is downloaded', () => {
+  const big = async () => { const acc = new Account(), a = device(acc); a.engine.put('tasks', Array.from({ length: 500 }, (_, i) => rec({ title: `t${i}` }))); a.engine.put('sessions', Array.from({ length: 2000 }, (_, i) => rec({ title: `s${i}`, status: 'completed' }))); await a.engine.start(); const b = device(acc); await b.engine.start(); b.calls.length = 0; b.rowsRead.n = 0; return { acc, a, b } }
+  it('nothing changed: one small question, no records', async () => { const { b } = await big(); for (let i = 0; i < 3; i++) b.engine.poll(); await b.engine.flush(); expect(new Set(b.calls)).toEqual(new Set(['state ', 'list sessions'])); b.calls.length = 0; b.rowsRead.n = 0; await b.engine.refresh(); expect(b.rowsRead.n).toBeLessThan(10) })
+  it('one edit, one new and one deleted record reach the other device without reading everything again', async () => {
+    const { a, b } = await big(), [x, y] = a.engine.list('tasks'); a.edit('tasks', x.id, { notes: 'new' }); a.engine.remove('tasks', [y.id]); const z = a.add('tasks', { title: 'z' }); await a.engine.flush(); await b.engine.poll()
+    expect(b.engine.item('tasks', x.id)!.notes).toBe('new'); expect(b.engine.item('tasks', y.id)).toBeUndefined(); expect(b.engine.item('tasks', z.id)).toBeDefined(); expect(b.engine.list('tasks')).toHaveLength(500); expect(b.rowsRead.n).toBeLessThan(25); expect(b.calls).not.toContain('list goals')
+  })
+  it('the status stays "saved" during a quiet look, and a lost connection shows at once', async () => { const { b } = await big(), seen: string[] = []; const p = b.engine.poll(); seen.push(b.engine.overview().status); await p; expect(seen).toEqual(['saved']); b.engine.lost(); expect(b.engine.overview().status).toBe('offline'); await b.engine.refresh(); expect(b.engine.overview().status).toBe('saved') })
+  it('a record that vanished here without a note is found and brought back', async () => { const { b } = await big(), l = JSON.parse(b.store.get('tasks')!) as unknown[]; b.store.set('tasks', JSON.stringify(l.slice(5))); await b.engine.poll(); expect(b.engine.list('tasks')).toHaveLength(500) })
+  it('a note without its record (the page died in between) does not block saving for ever', async () => { const { acc, b } = await big(); b.store.set('pending', JSON.stringify({ 'tasks:ghost': { kind: 'create' } })); b.add('goals', { title: 'g' }); await b.engine.flush(); expect(b.engine.overview()).toMatchObject({ status: 'saved', pending: 0 }); expect(acc.tables.goals.size).toBe(1) })
+  it('the first visit shows records page by page, and a broken first visit is finished later', async () => { const { acc } = await big(), c = device(acc); c.net.fault = (op, l) => op === 'list' && l === 'sessions' ? 'before' : null; await c.engine.start(); expect(c.engine.list('tasks')).toHaveLength(500); expect(c.engine.overview()).toMatchObject({ loaded: false, status: 'offline' }); c.net.fault = up; await c.engine.flush(); expect(c.engine.list('sessions')).toHaveLength(2000); expect(c.engine.overview().loaded).toBe(true) })
+})
+
+describe('the same setting on two devices', () => {
+  const two = async () => { const acc = new Account(); let clock = 0; const now = () => Date.parse(acc.now()) + clock, a = device(acc, { now }), b = device(acc, { now }); await a.engine.start(); await b.engine.start(); return { acc, a, b, pass: (ms: number) => { clock += ms } } }
+  const set = (x: ReturnType<typeof device>, p: object) => x.engine.setSettings({ ...x.engine.settings(), ...p })
+  it('an old offline choice does not undo a newer one from another device, and the person is told', async () => {
+    const { acc, a, b } = await two(); b.net.fault = down; set(b, { theme: 'dark', name: 'B' }); await b.engine.flush(); acc.version(); set(a, { theme: 'system' }); await a.engine.flush(); b.net.fault = up; await b.engine.refresh()
+    expect(acc.settings).toMatchObject({ theme: 'system', name: 'B' }); expect(b.engine.settings()).toMatchObject({ theme: 'system', name: 'B' }); expect(b.notices).toEqual([{ type: 'setting', title: 'theme' }]); expect(b.engine.overview()).toMatchObject({ status: 'saved', pending: 0 })
+  })
+  it('a newer offline choice wins over an older one', async () => { const { acc, a, b, pass } = await two(); b.net.fault = down; set(a, { theme: 'system' }); await a.engine.flush(); pass(60_000); set(b, { theme: 'dark' }); b.net.fault = up; await b.engine.refresh(); expect(acc.settings.theme).toBe('dark'); expect(b.notices).toEqual([]) })
+  it('different reminder switches are combined', async () => { const { acc, a, b } = await two(), n = defaults.notifications; b.net.fault = down; set(b, { notifications: { ...n, sessions: false } }); set(a, { notifications: { ...n, dailySummary: true } }); await a.engine.flush(); b.net.fault = up; await b.engine.refresh(); expect(acc.settings.notifications).toEqual({ ...n, sessions: false, dailySummary: true }) })
+  it('changing it back before it was sent leaves nothing to send', async () => { const { b } = await two(); set(b, { theme: 'dark' }); set(b, { theme: 'light' }); expect(b.engine.overview().pending).toBe(0) })
+})
+
+it('unsent work does not depend on the list: with the list gone, everything still arrives', async () => {
+  const acc = new Account(), a = device(acc), x = a.add('tasks', { title: 'x' }), gone = a.add('tasks', { title: 'gone' }); await a.engine.start(); a.net.fault = down
+  a.edit('tasks', x.id, { notes: 'typed offline' }); const y = a.add('tasks', { title: 'new offline' }); a.engine.remove('tasks', [gone.id]); a.store.delete('tasks')
+  const b = device(acc, { kv: a.store }); expect(b.engine.list('tasks').map(t => t.title).sort()).toEqual(['new offline', 'x']); await b.engine.start()
+  expect(acc.tables.tasks.get(x.id)!.notes).toBe('typed offline'); expect(acc.tables.tasks.has(y.id)).toBe(true); expect(acc.tables.tasks.has(gone.id)).toBe(false); expect(b.engine.overview()).toMatchObject({ status: 'saved', pending: 0 }); expect(b.engine.list('tasks')).toHaveLength(2)
+})
+
 it('undoing a deletion brings back the same record, sent or not', async () => {
   const acc = new Account(), a = device(acc), x = a.add('tasks', { title: 'x' }); await a.engine.start()
   const copy = a.engine.item('tasks', x.id)!
@@ -150,11 +182,11 @@ it('a stopped engine writes nothing (after signing out)', async () => {
 /** Seeded, so a failure can be repeated. */
 const dice = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
 
-it('400 random runs: one device on a bad connection ends up identical, with no needless questions', async () => {
+for (const old of [false, true]) it(`400 random runs: one device on a bad connection ends up identical, with no needless questions${old ? ' (database without sync_state)' : ''}`, async () => {
   for (let seed = 1; seed <= 400; seed++) {
     const r = dice(seed), acc = new Account(), kv = new Map<string, string>()
     const bad: Fault = () => r() < 0.3 ? (r() < 0.5 ? 'before' : 'after') : null
-    let dev = device(acc, { kv, fault: bad }); await dev.engine.start()
+    let dev = device(acc, { kv, fault: bad, old }); await dev.engine.start()
     const jobs: Promise<void>[] = []
     for (let i = 0; i < 25; i++) {
       const c = r() < 0.3 ? 'subjects' as const : 'tasks' as const, list = dev.engine.list(c), x = list[Math.floor(r() * list.length)], q = r()
@@ -163,7 +195,7 @@ it('400 random runs: one device on a bad connection ends up identical, with no n
       else if (c === 'tasks' || r() < 0.5) dev.engine.remove(c, [x.id])
       if (r() < 0.4) jobs.push(dev.engine.flush())
       if (r() < 0.3) await Promise.resolve()
-      if (r() < 0.1) { dev.engine.stop(); dev = device(acc, { kv, fault: bad }); jobs.push(dev.engine.start()) }   // the page was reloaded
+      if (r() < 0.1) { dev.engine.stop(); dev = device(acc, { kv, fault: bad, old }); jobs.push(dev.engine.start()) }   // the page was reloaded
     }
     await Promise.all(jobs)
     const mine = dev.engine.list('tasks').map(t => [t.id, t.title, t.notes]).sort()
@@ -175,15 +207,15 @@ it('400 random runs: one device on a bad connection ends up identical, with no n
   }
 })
 
-it('300 random runs: three devices agree in the end, and every text typed still exists somewhere', async () => {
+for (const old of [false, true]) it(`300 random runs: three devices agree in the end, and every text typed still exists somewhere${old ? ' (database without sync_state)' : ''}`, async () => {
   for (let seed = 1; seed <= 300; seed++) {
     const r = dice(seed + 9000), acc = new Account(), bad: Fault = () => r() < 0.2 ? (r() < 0.5 ? 'before' : 'after') : null
-    const devs = [0, 1, 2].map(() => device(acc, { fault: bad })), last = new Map<string, string>()
+    const devs = [0, 1, 2].map(() => device(acc, { fault: bad, old })), last = new Map<string, string>(), deleted = new Set<string>()
     for (let i = 0; i < 4; i++) devs[0].engine.put('tasks', [rec({ title: `t${i}`, notes: 'start', priority: 'low' })])
     for (const x of devs) await x.engine.start()
     for (let i = 0; i < 30; i++) {
       const x = devs[Math.floor(r() * 3)], list = x.engine.list('tasks'), t = list[Math.floor(r() * list.length)]
-      if (t && r() < 0.6) { const text = `d${devs.indexOf(x)}-${i}`; x.edit('tasks', t.id, r() < 0.7 ? { notes: text } : { priority: 'high' }); if (x.engine.item('tasks', t.id)!.notes === text) last.set(`${devs.indexOf(x)}:${t.id}`, text) }
+      if (t && r() < 0.6) { const text = `d${devs.indexOf(x)}-${i}`; if (r() < 0.12) { x.engine.remove('tasks', [t.id]); deleted.add(t.id) } else x.edit('tasks', t.id, r() < 0.7 ? { notes: text } : { priority: 'high' }); if (x.engine.item('tasks', t.id)?.notes === text) last.set(`${devs.indexOf(x)}:${t.id}`, text) }
       if (r() < 0.5) await x.engine.flush(); if (r() < 0.2) await x.engine.refresh()
     }
     devs.forEach(x => { x.net.fault = up })
@@ -193,7 +225,8 @@ it('300 random runs: three devices agree in the end, and every text typed still 
     for (const t of acc.tables.tasks.values()) {
       const texts = devs.flatMap((_, i) => last.has(`${i}:${t.id}`) ? [last.get(`${i}:${t.id}`)!] : [])
       const kept = new Set([t.notes, ...devs.flatMap(x => x.engine.overview().conflicts.filter(k => k.id === t.id).map(k => k.mine.notes))])
-      if (texts.length) expect(texts.some(x => kept.has(x)), `seed ${seed}`).toBe(true)
+      // (Someone deleted it on purpose, and another device kept its own copy: then only agreement counts.)
+      if (texts.length && !deleted.has(t.id)) expect(texts.some(x => kept.has(x)), `seed ${seed}`).toBe(true)
     }
   }
 })

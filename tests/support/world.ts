@@ -14,12 +14,15 @@ export class Account {
   settings: Settings = { ...defaults }
   timer: ActiveTimer | null = null
   tick = 0
-  version() { return new Date(Date.UTC(2026, 0, 1) + ++this.tick).toISOString() }
+  settingsAt: string | null = null; settingsMark = 0; timerMark = 0
+  /** The server's clock: moves 10 seconds with every change, so "changed since" is really tested. */
+  now() { return new Date(Date.UTC(2026, 0, 1) + this.tick * 10_000).toISOString() }
+  version() { this.tick++; return this.now() }
 }
 export type Fault = (op: string, c: string) => null | 'before' | 'after' | { status: number; code?: string }
 
-export function device(account: Account, opts: { fault?: Fault; kv?: Map<string, string>; now?: () => number } = {}) {
-  const store = opts.kv ?? new Map<string, string>(), notices: Notice[] = [], calls: string[] = []
+export function device(account: Account, opts: { fault?: Fault; kv?: Map<string, string>; now?: () => number; old?: boolean } = {}) {
+  const rowsRead = { n: 0 }, store = opts.kv ?? new Map<string, string>(), notices: Notice[] = [], calls: string[] = []
   const state = { fault: opts.fault ?? (() => null) as Fault }
   const net = async <T>(op: string, c: string, run: () => T): Promise<T> => {
     calls.push(`${op} ${c}`)
@@ -34,7 +37,10 @@ export function device(account: Account, opts: { fault?: Fault; kv?: Map<string,
   }
   const t = account.tables
   const remote: Remote = {
-    list: c => net('list', c, () => [...t[c].values()]),
+    // `old`: a database without migration 0004
+    state: () => net('state', '', () => opts.old ? null : { now: account.now(), settings: String(account.settingsMark), timer: account.timer && String(account.timerMark), lists: Object.fromEntries(NAMES.map(c => [c, { count: t[c].size, newest: [...t[c].values()].map(r => r.updatedAt).sort().at(-1) ?? null }])) as never }),
+    list: async (c, since, onPage) => { const rows = await net('list', c, () => [...t[c].values()].filter(r => !since || r.updatedAt >= since)); rowsRead.n += rows.length; onPage?.(rows); return rows },
+    ids: c => net('ids', c, () => [...t[c].keys()]),
     get: (c, id) => net('get', c, () => t[c].get(id) ?? null),
     insert: (c, items) => net('insert', c, () => {
       for (const x of items.filter(i => !t[c].has(i.id))) {   // like ON CONFLICT DO NOTHING: existing ids aren't checked
@@ -56,16 +62,16 @@ export function device(account: Account, opts: { fault?: Fault; kv?: Map<string,
       if (c === 'subjects') for (const n of NAMES) for (const [k, x] of t[n]) if (x.subjectId === id) { const { subjectId: _, ...rest } = x; t[n].set(k, { ...rest, updatedAt: account.version() } as Rec) }
       return true
     }),
-    loadSettings: () => net('list', 'settings', () => account.settings),
-    saveSettings: p => net('update', 'settings', () => { account.settings = { ...account.settings, ...p } }),
+    loadSettings: () => net('list', 'settings', () => ({ settings: account.settings, changedAt: account.settingsAt })),
+    saveSettings: p => net('update', 'settings', () => { account.settings = { ...account.settings, ...p }; account.settingsMark++; account.settingsAt = account.version() }),
     loadTimer: () => net('list', 'timer', () => account.timer),
-    saveTimer: x => net('update', 'timer', () => { account.timer = x }),
+    saveTimer: x => net('update', 'timer', () => { account.timer = x; account.timerMark++ }),
   }
   const engine = createEngine({
     kv: { get: k => { const v = store.get(k); return v === undefined ? null : JSON.parse(v) }, set: (k, v) => { store.set(k, JSON.stringify(v)) }, remove: k => { store.delete(k) } },
     remote, defaults, onChange() {}, onOverview() {}, onNotice: n => notices.push(n), exclusive: job => job(), later: () => 0, cancel() {}, now: opts.now ?? Date.now, random: () => 0.5,
   })
-  return { engine, notices, calls, store, net: state, add: (c: CollectionName, r: Partial<Rec>) => { const x = rec(r); engine.put(c, [x]); return x }, edit: (c: CollectionName, id: string, p: Partial<Rec>) => engine.put(c, [{ ...engine.item(c, id)!, ...p }]) }
+  return { engine, notices, calls, rowsRead, store, net: state, add: (c: CollectionName, r: Partial<Rec>) => { const x = rec(r); engine.put(c, [x]); return x }, edit: (c: CollectionName, id: string, p: Partial<Rec>) => engine.put(c, [{ ...engine.item(c, id)!, ...p }]) }
 }
 let n = 0
 export const rec = (r: Partial<Rec>): Rec => ({ id: `r${++n}`, origin: 'user', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', ...r })

@@ -24,6 +24,7 @@ export default function Tasks() {
   const [category, setCategory] = useState<'' | TaskCategory>('')
   const [sort, setSort] = useState<Sort>('due')
   const [showFilters, setShowFilters] = useState(false)
+  const [shown, setShown] = useState(100)
   const [form, setForm] = useState<{ open: boolean; task?: Task | null }>({ open: false })
   const [quick, setQuick] = useState('')
   const t = today()
@@ -113,7 +114,8 @@ export default function Tasks() {
         ) : groups.map(g => (
           <section key={g.key} className="px-2 py-1" aria-label={g.label || 'Tasks'}>
             {g.label && <h2 className={cx('px-3 pt-3 pb-1 text-[12px] font-semibold uppercase tracking-[0.06em]', g.label === 'Overdue' ? 'text-danger' : 'text-faint')}>{g.label} <span className="font-normal normal-case tracking-normal">· {g.items.length}</span></h2>}
-            <ul><AnimatePresence initial={false}>{g.items.map(x => <TaskRow key={x.id} task={x} subject={sub(x.subjectId)} onOpen={task => setForm({ open: true, task })} />)}</AnimatePresence></ul>
+            <ul><AnimatePresence initial={false}>{g.items.slice(0, shown).map(x => <TaskRow key={x.id} task={x} subject={sub(x.subjectId)} onOpen={task => setForm({ open: true, task })} />)}</AnimatePresence></ul>
+            {g.items.length > shown && <button className="mx-3 my-2 min-h-8 text-[13px] font-medium text-accent" onClick={() => setShown(n => n + 200)}>Show more ({g.items.length - shown} left)</button>}
           </section>
         ))}
         {stats.done > 0 && (status === 'done' || status === 'all') && <div className="px-5 py-3 border-t border-line mt-2"><button className="min-h-6 text-[13px] text-muted hover:text-danger" onClick={() => void clearCompleted()}>Clear {stats.done} completed</button></div>}

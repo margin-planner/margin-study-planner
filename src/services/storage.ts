@@ -46,11 +46,43 @@ export const localDriver: StorageDriver = {
 
 export const driver: StorageDriver = localDriver
 
-/** A private area inside the driver. */
-export function scoped(prefix: string, d: StorageDriver = driver): StorageDriver {
+/**
+ * One account's private area. A browser holds about 14,000 records per site, an account may have more.
+ * So when space runs out, lists that can be downloaded again give theirs up first, and notes about work
+ * that still has to be sent are always written to disk.
+ */
+export function accountStorage(userId: string, lists: readonly string[]) {
+  const full = (k: string) => NAMESPACE + accountArea(userId) + k
+  const write = (k: string, raw: string) => { try { localStorage.setItem(full(k), raw); memory.delete(full(k)); return true } catch { return false } }
+  /** Reading the same text again gives the same result: lists are only ever replaced, never changed in place. */
+  const read = new Map<string, { raw: string; value: unknown }>()
   return {
-    get: k => d.get(prefix + k), set: (k, v) => d.set(prefix + k, v), remove: k => d.remove(prefix + k),
-    keys: p => d.keys(prefix + p).map(k => k.slice(prefix.length)),
+    get<T>(k: string): T | null {
+      let raw = memory.get(full(k)) ?? null
+      if (raw === null) try { raw = localStorage.getItem(full(k)) } catch { /* storage switched off */ }
+      if (!raw) { read.delete(k); return null }
+      const known = read.get(k)
+      if (known?.raw === raw) return known.value as T
+      try { const value = (JSON.parse(raw) as Envelope<T>).data; if (lists.includes(k)) read.set(k, { raw, value }); return value } catch { return null }
+    },
+    set<T>(k: string, value: T) {
+      const raw = JSON.stringify({ v: 1, savedAt: new Date().toISOString(), data: value } satisfies Envelope<T>)
+      if (write(k, raw)) return
+      memory.set(full(k), raw)
+      if (lists.includes(k)) {
+        // Better no copy than an old one that looks current. It is downloaded again on the next visit.
+        try { localStorage.removeItem(full(k)) } catch { /* ignore */ }
+        return
+      }
+      const size = (l: string) => { try { return localStorage.getItem(full(l))?.length ?? 0 } catch { return 0 } }
+      for (const l of [...lists].sort((a, b) => size(b) - size(a))) {
+        if (!size(l)) break
+        memory.set(full(l), localStorage.getItem(full(l))!); localStorage.removeItem(full(l))
+        if (write(k, raw)) return
+      }
+      storageProblem()
+    },
+    remove(k: string) { try { localStorage.removeItem(full(k)) } catch { /* ignore */ } memory.delete(full(k)) },
   }
 }
 export const accountArea = (userId: string) => `acct:${userId}:`

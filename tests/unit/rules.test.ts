@@ -100,6 +100,16 @@ it('a full browser storage keeps the newest value and warns', async () => {
   driver.set('tasks', ['new']); expect(driver.get('tasks')).toEqual(['new']); expect(warned).toBe(1); full = false; driver.set('tasks', ['newer']); expect(JSON.parse(kept.get('margin:v1:tasks')!).data).toEqual(['newer']); vi.unstubAllGlobals()
 })
 
+it('an account larger than the browser can hold: lists make room, unsent notes always reach the disk', async () => {
+  const disk = new Map<string, string>(), limit = 10_000, used = () => [...disk.values()].reduce((n, v) => n + v.length, 0); let warned = 0
+  vi.stubGlobal('localStorage', { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => { if (used() - (disk.get(k)?.length ?? 0) + v.length > limit) throw new Error('quota'); disk.set(k, v) }, removeItem: (k: string) => disk.delete(k) })
+  const { accountStorage, onStorageProblem } = await import('../../src/services/storage'); onStorageProblem(() => { warned++ }); const kv = accountStorage('u', ['tasks', 'sessions']), key = (k: string) => `margin:v1:acct:u:${k}`
+  kv.set('tasks', ['t'.repeat(3000)]); kv.set('sessions', ['s'.repeat(5000)]); kv.set('pending', { a: 'p'.repeat(4000) })
+  expect(disk.has(key('pending'))).toBe(true); expect(disk.has(key('sessions'))).toBe(false); expect(disk.has(key('tasks'))).toBe(true); expect(kv.get<string[]>('sessions')![0]).toHaveLength(5000); expect(warned).toBe(0)
+  kv.set('tasks', ['x'.repeat(9000)]); expect(disk.has(key('tasks'))).toBe(false); expect(kv.get<string[]>('tasks')![0]).toHaveLength(9000)   // no old copy left behind
+  kv.set('pending', { a: 'p'.repeat(20_000) }); expect(warned).toBe(1); vi.unstubAllGlobals()
+})
+
 it('the security policy allows exactly the one inline script in index.html', () => {
   const js = /<script>([\s\S]*?)<\/script>/.exec(readFileSync('index.html', 'utf8'))![1].replace(/\r\n/g, '\n'), csp = readFileSync('vercel.json', 'utf8')
   expect(csp).toContain(`'sha256-${createHash('sha256').update(js).digest('base64')}'`); expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/)

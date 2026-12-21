@@ -17,7 +17,20 @@
 - **An email service.** Resend's free plan allows 100 emails a day, 3,000 a month and 3 domains (checked 21 December 2026).
   Brevo and Amazon SES would also work; the steps are the same.
 
-## Steps
+## Which sender
+Margin doesn't care: Supabase needs a host, a port, a user name, a password and a sender address. Limits change, check them on the provider's page.
+
+| | Host, port, user name | Needs a domain | Good for |
+|---|---|---|---|
+| Resend | `smtp.resend.com`, 465, `resend` | Yes | The launch. Steps below |
+| Brevo | from its SMTP page | Better with | The same |
+| Amazon SES | from its SMTP page, per region | Yes | Large numbers, more work |
+| A Gmail address made for Margin, with an "app password" | `smtp.gmail.com`, 465, the address | **No** | Trying it with a few people. Low daily limit, looks less serious, can be blocked: not for a public launch |
+
+Margin itself needs no setting or environment variable for email: it all lives in Supabase. There are no passwords, so there is no password-reset email. One text serves both
+confirming a new address and signing in.
+
+## Steps, with Resend as the example
 1. **Resend → Domains → Add domain:** enter the subdomain, e.g. `mail.example.com`. Turn click and open tracking **off**.
 2. **DNS, where the domain is managed:** copy the records exactly as Resend shows them. Expect this shape, but use Resend's values:
 

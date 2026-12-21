@@ -1,6 +1,6 @@
 import type { ActiveTimer, CollectionName, Settings } from '../types'
 import { COLLECTIONS } from '../services/mappers'
-import { changedFields, merge, same, type Rec } from './merge'
+import { changedFields, eq, merge, same, type Rec } from './merge'
 
 /**
  * Keeps an account's planner on this device and in the cloud the same, without losing work.
@@ -18,27 +18,39 @@ import { changedFields, merge, same, type Rec } from './merge'
  *  - Storage is re-read for every step, so several tabs of one account can't undo each other.
  */
 export type SyncStatus = 'starting' | 'saving' | 'saved' | 'offline' | 'problem'
-export interface Pending { kind: 'create' | 'update' | 'delete'; base?: Rec; sent?: Rec; problem?: string }
+/** What still has to reach the account. `now` is the whole record, so unsent work never depends on the (replaceable) list. */
+export interface Pending { kind: 'create' | 'update' | 'delete'; now?: Rec; base?: Rec; sent?: Rec; problem?: string }
+/** A setting changed here: what it was before, and when it was changed. */
+type DirtySettings = Record<string, { base: unknown; at: number }>
 export interface Conflict { key: string; collection: CollectionName; id: string; title: string; mine: Rec; fields: string[]; at: string }
 export type Notice =
   | { type: 'conflict'; title: string }
   | { type: 'restored'; title: string }   // deleted elsewhere, but changed here: kept
   | { type: 'kept'; title: string }       // changed elsewhere, so our deletion was not done
+  | { type: 'setting'; title: string }     // changed on two devices: the newer choice was kept
   | { type: 'timer'; title: string }      // another device's timer was replaced; its time was saved
 export interface Overview { status: SyncStatus; pending: number; problems: { key: string; title: string; why: string }[]; conflicts: Conflict[]; loaded: boolean; savedAt: string | null }
 
 export interface SyncError { status: number; code?: string; message: string }
 export const syncError = (status: number, message: string, code?: string): SyncError => ({ status, message, code })
 
+/** A small summary of the account: per list how many records and when the newest changed, plus marks for settings and timer. */
+export interface RemoteState { now: string; lists: Record<CollectionName, { count: number; newest: string | null }>; settings: string | null; timer: string | null }
+
 export interface Remote {
-  list(c: CollectionName): Promise<Rec[]>
+  /** Null when the account's database doesn't offer it (before migration 0004): then everything is downloaded each time. */
+  state(): Promise<RemoteState | null>
+  /** All records, or only those changed since a moment. Pages are handed over as they arrive. */
+  list(c: CollectionName, since?: string, onPage?: (rows: Rec[]) => void): Promise<Rec[]>
+  /** The ids of all records, to find out what was deleted elsewhere. */
+  ids(c: CollectionName): Promise<string[]>
   get(c: CollectionName, id: string): Promise<Rec | null>
   /** Add records; ones whose id already exists are left alone. Returns the ones that were added. */
   insert(c: CollectionName, items: Rec[]): Promise<Rec[]>
   /** Change fields only if the record is still `version`. Null: it isn't (or it is gone). */
   update(c: CollectionName, id: string, version: string, patch: Partial<Rec>): Promise<Rec | null>
   remove(c: CollectionName, id: string, version: string): Promise<boolean>
-  loadSettings(): Promise<Settings>
+  loadSettings(): Promise<{ settings: Settings; changedAt: string | null }>
   saveSettings(patch: Partial<Settings>): Promise<void>
   loadTimer(): Promise<ActiveTimer | null>
   saveTimer(t: ActiveTimer | null): Promise<void>
@@ -60,6 +72,8 @@ export interface EngineDeps {
   random(): number
 }
 
+/** Changes that were being saved while we looked can appear a little late: look back this far each time. */
+const OVERLAP = 60_000
 const FIRST_RETRY = 3_000, LONGEST_RETRY = 300_000, BATCH = 100
 const DELETE_ORDER = [...COLLECTIONS].reverse()
 const keyOf = (c: CollectionName, id: string) => `${c}:${id}`
@@ -69,12 +83,23 @@ export const timerSeconds = (t: ActiveTimer, now: number) => t.accumulated + (t.
 const sameTimer = (a: ActiveTimer | null, b: ActiveTimer | null) => a === b || (!!a && !!b && a.sessionId === b.sessionId && a.running === b.running && (a.startedAt ?? 0) === (b.startedAt ?? 0) && Math.abs(a.accumulated - b.accumulated) < 1.5)
 
 export function createEngine(d: EngineDeps) {
-  let alive = true, started = false, needPull = true, busy = false, offline = false, wait = FIRST_RETRY, timer = 0
+  /** needAll: compare everything again. incremental: the account can say what changed. */
+  let needAll = false, incremental = false
+  let alive = true, started = false, needPull = true, busy = false, quiet = false, offline = false, wait = FIRST_RETRY, timer = 0
   let running: Promise<void> = Promise.resolve()
 
   /* ---------------- this device ---------------- */
-  const items = (c: CollectionName) => d.kv.get<Rec[]>(c) ?? []
-  const item = (c: CollectionName, id: string) => items(c).find(x => x.id === id)
+  const items = (c: CollectionName): Rec[] => {
+    const list = d.kv.get<Rec[]>(c) ?? [], notes = Object.entries(pend()).filter(([k]) => split(k)[0] === c)
+    if (!notes.length) return list
+    const all = new Map(list.map(x => [x.id, x]))
+    for (const [k, p] of notes) if (p.kind === 'delete') all.delete(split(k)[1]); else if (p.now) all.set(split(k)[1], p.now)
+    return [...all.values()]
+  }
+  const item = (c: CollectionName, id: string): Rec | undefined => {
+    const p = pend()[keyOf(c, id)]
+    return p?.kind === 'delete' ? undefined : p?.now ?? d.kv.get<Rec[]>(c)?.find(x => x.id === id)
+  }
   const pend = () => d.kv.get<Record<string, Pending>>('pending') ?? {}
   const conflicts = () => d.kv.get<Conflict[]>('conflicts') ?? []
 
@@ -83,7 +108,8 @@ export function createEngine(d: EngineDeps) {
     if (!alive) return
     const list = new Map(items(c).map(x => [x.id, x])), pending = pend()
     change(list, pending)
-    // The note goes first: if the page dies in between, a note without a change is harmless.
+    for (const [k, p] of Object.entries(pending)) { const [pc, id] = split(k); if (pc === c && p.kind !== 'delete' && list.has(id)) pending[k] = { ...p, now: list.get(id) } }
+    // The note goes first and holds the record: if the page dies in between, nothing is missing.
     d.kv.set('pending', pending)
     d.kv.set(c, [...list.values()])
     d.onChange(c)
@@ -117,11 +143,30 @@ export function createEngine(d: EngineDeps) {
   }
 
   const settings = (): Settings => ({ ...d.defaults, ...d.kv.get<Settings>('settings') })
+  const dirtySettings = () => { const x = d.kv.get<DirtySettings>('settings:dirty'); return x && !Array.isArray(x) ? x : {} }
+  const keepDirty = (x: DirtySettings) => { if (Object.keys(x).length) d.kv.set('settings:dirty', x); else d.kv.remove('settings:dirty') }
+  const field = (s: Settings, k: string) => (s as unknown as Record<string, unknown>)[k]
   function setSettings(next: Settings) {
-    const dirty = new Set(d.kv.get<string[]>('settings:dirty') ?? [])
-    changedFields(settings(), next).forEach(k => dirty.add(k))
-    d.kv.set('settings:dirty', [...dirty]); d.kv.set('settings', next)
+    const dirty = dirtySettings(), was = settings()
+    for (const k of changedFields(was, next)) {
+      const base = k in dirty ? dirty[k].base : field(was, k)
+      if (eq(base, field(next, k))) delete dirty[k]; else dirty[k] = { base, at: d.now() }
+    }
+    keepDirty(dirty); d.kv.set('settings', next)
     changed()
+  }
+  /** Settings from the account, plus what was changed here and not sent yet. The same one changed on both: the newer choice, and the person is told. */
+  function mergeSettings(theirs: Settings, changedAt: string | null, clock: number): Settings {
+    const dirty = dirtySettings(), mine = settings(), next = { ...theirs } as unknown as Record<string, unknown>
+    for (const [k, x] of Object.entries(dirty)) {
+      const a = field(mine, k), b = field(theirs, k)
+      if (k === 'notifications' && !eq(b, x.base)) { const was = x.base as Record<string, unknown>, now = a as Record<string, unknown>; next[k] = { ...(b as object), ...Object.fromEntries(Object.keys(now).filter(f => !eq(now[f], was?.[f])).map(f => [f, now[f]])) }; continue }
+      if (eq(b, x.base) || eq(a, b) || !changedAt || Date.parse(changedAt) <= x.at + clock) { next[k] = a; continue }
+      delete dirty[k]
+      d.onNotice({ type: 'setting', title: k })
+    }
+    keepDirty(dirty)
+    return next as unknown as Settings
   }
   const getTimer = () => d.kv.get<ActiveTimer>('timer')
   function setTimer(t: ActiveTimer | null) {
@@ -133,8 +178,8 @@ export function createEngine(d: EngineDeps) {
   /* ---------------- status ---------------- */
   function overview(): Overview {
     const p = pend(), problems = Object.entries(p).filter(([, x]) => x.problem).map(([key, x]) => { const [c, id] = split(key); return { key, title: nameOf(item(c, id) ?? x.base), why: x.problem! } })
-    const count = Object.keys(p).length + (d.kv.get<string[]>('settings:dirty')?.length ? 1 : 0) + (d.kv.get('timer:dirty') ? 1 : 0)
-    const status: SyncStatus = offline ? 'offline' : !started ? 'starting' : busy || count > problems.length ? 'saving' : problems.length ? 'problem' : 'saved'
+    const count = Object.keys(p).length + (Object.keys(dirtySettings()).length ? 1 : 0) + (d.kv.get('timer:dirty') ? 1 : 0)
+    const status: SyncStatus = offline ? 'offline' : !started ? 'starting' : (busy && !quiet) || count > problems.length ? 'saving' : problems.length ? 'problem' : 'saved'
     return { status, pending: count, problems, conflicts: conflicts(), loaded: !!d.kv.get('loaded'), savedAt: d.kv.get('savedAt') }
   }
 
@@ -164,10 +209,11 @@ export function createEngine(d: EngineDeps) {
     later.push(() => d.onNotice({ type: 'kept', title: nameOf(theirs) }))
   }
 
-  function reconcile(c: CollectionName, rows: Rec[]) {
+  /** Take in records from the account. `all`: the ids of everything it has, when known; what isn't there was deleted elsewhere. */
+  function reconcile(c: CollectionName, rows: Rec[], all: Iterable<string> | null) {
+    if (!rows.length && !all) return
     const later: (() => void)[] = []
     edit(c, (list, pending) => {
-      const remote = new Set(rows.map(r => r.id))
       for (const r of rows) {
         const p = pending[keyOf(c, r.id)]
         if (!p) list.set(r.id, r)
@@ -175,6 +221,8 @@ export function createEngine(d: EngineDeps) {
         else if (p.kind === 'create') settle(c, r, p.sent ?? {}, list, pending, later)
         else if (p.base!.updatedAt !== r.updatedAt) settle(c, r, p.base!, list, pending, later)
       }
+      if (!all) return
+      const remote = new Set(all)
       for (const [k, p] of Object.entries(pending)) {
         const [pc, id] = split(k)
         if (pc !== c || remote.has(id)) continue
@@ -186,18 +234,61 @@ export function createEngine(d: EngineDeps) {
     later.forEach(f => f())
   }
 
+  /** Records this device believes the account has. */
+  const known = (c: CollectionName) => { const p = Object.entries(pend()).filter(([k]) => split(k)[0] === c); return items(c).length - p.filter(([, x]) => x.kind === 'create').length + p.filter(([, x]) => x.kind === 'delete').length }
+
   async function pull() {
-    // Fetch everything before touching anything, so a half-finished download changes nothing.
-    const lists = await Promise.all(COLLECTIONS.map(c => d.remote.list(c)))
-    const [s, t] = await Promise.all([d.remote.loadSettings(), d.remote.loadTimer()])
+    const state = await d.remote.state()
     if (!alive) return
-    COLLECTIONS.forEach((c, i) => reconcile(c, lists[i]))
-    const dirty = d.kv.get<string[]>('settings:dirty') ?? [], mine = settings() as unknown as Record<string, unknown>
-    const next = { ...s, ...Object.fromEntries(dirty.map(k => [k, mine[k]])) } as Settings
-    if (!same(next, settings())) { d.kv.set('settings', next); d.onChange('settings') }
-    if (!d.kv.get('timer:dirty') && !sameTimer(getTimer(), t)) { if (t) d.kv.set('timer', t); else d.kv.remove('timer'); d.onChange('timer') }
+    incremental = !!state
+    const cursor = d.kv.get<string>('cursor'), loaded = !!d.kv.get('loaded')
+    if (state && cursor && loaded && !needAll) await pullChanges(state, cursor)
+    else {
+      // Fetch everything before removing anything, so a half-finished download loses nothing.
+      // On a device that has nothing yet, each page is shown as soon as it arrives.
+      const lists = await Promise.all(COLLECTIONS.map(c => d.remote.list(c, undefined, loaded ? undefined : rows => { if (alive) reconcile(c, rows, null) })))
+      if (!alive) return
+      COLLECTIONS.forEach((c, i) => reconcile(c, lists[i], lists[i].map(r => r.id)))
+      d.kv.remove('gaps')
+    }
+    if (!alive) return
+    const marks = d.kv.get<{ settings: string | null; timer: string | null }>('marks')
+    if (!state || state.settings !== marks?.settings) {
+      const s = await d.remote.loadSettings()
+      if (!alive) return
+      const next = mergeSettings(s.settings, s.changedAt, state ? Date.parse(state.now) - d.now() : 0)
+      if (!same(next, settings())) { d.kv.set('settings', next); d.onChange('settings') }
+    }
+    if (!state || state.timer !== marks?.timer) {
+      const t = await d.remote.loadTimer()
+      if (!alive) return
+      if (!d.kv.get('timer:dirty') && !sameTimer(getTimer(), t)) { if (t) d.kv.set('timer', t); else d.kv.remove('timer'); d.onChange('timer') }
+    }
+    if (state) { d.kv.set('marks', { settings: state.settings, timer: state.timer }); d.kv.set('cursor', new Date(Date.parse(state.now) - OVERLAP).toISOString()) }
     d.kv.set('loaded', true)
-    needPull = false
+    needPull = false; needAll = false
+  }
+
+  /** Only what changed since the last visit. A list that didn't change costs nothing. */
+  async function pullChanges(state: RemoteState, cursor: string) {
+    const gaps = d.kv.get<Record<string, number>>('gaps') ?? {}
+    await Promise.all(COLLECTIONS.map(async c => {
+      const { count, newest } = state.lists[c], since = Date.parse(cursor)
+      const rows = newest && Date.parse(newest) >= since ? await d.remote.list(c, cursor) : []
+      if (!alive) return
+      reconcile(c, rows, null)
+      // Every new record is here now, so a different number means something was deleted elsewhere
+      // (or a record can't be read by this version: then the same gap is expected again).
+      if (count - known(c) === (gaps[c] ?? 0)) return
+      const ids = await d.remote.ids(c)
+      if (!alive) return
+      const here = new Set([...items(c).map(x => x.id), ...Object.keys(pend()).map(split).filter(([pc]) => pc === c).map(([, id]) => id)])
+      if (ids.some(id => !here.has(id))) { const all = await d.remote.list(c); if (alive) reconcile(c, all, ids) } else reconcile(c, [], ids)
+      if (!alive) return
+      const gap = ids.length - known(c)
+      if (gap) gaps[c] = gap; else delete gaps[c]
+      d.kv.set('gaps', gaps)
+    }))
   }
 
   /* ---------------- sending ---------------- */
@@ -209,12 +300,19 @@ export function createEngine(d: EngineDeps) {
       : e.code === '23514' ? "It's too long, or has a value the account can't store. Shorten or change it." : "The account didn't accept it. Try editing it."
     edit(c, (_, pending) => { const p = pending[keyOf(c, id)]; if (p) { p.problem = why; if (p.kind === 'create') p.sent = undefined } })   // (refused, so it never arrived)
   }
+  /** Notes whose record never got stored (the page died in between): nothing to send, but look at everything again. */
+  function dropLooseNotes() {
+    const p = pend(), here = new Set(COLLECTIONS.flatMap(c => items(c).map(x => keyOf(c, x.id)))), loose = Object.keys(p).filter(k => p[k].kind !== 'delete' && !p[k].now && !here.has(k))
+    if (!loose.length) return
+    for (const k of loose) delete p[k]
+    d.kv.set('pending', p); needAll = true; needPull = true
+  }
   const waiting = (c: CollectionName, kind: Pending['kind']) => Object.entries(pend()).filter(([k, p]) => split(k)[0] === c && p.kind === kind && !p.problem).map(([k]) => split(k)[1])
 
   async function create(c: CollectionName, ids: string[]): Promise<void> {
     // A record that may already have arrived is sent again exactly as it was then. Edits made since
     // follow as an update; otherwise a lost answer would make them look like "nothing changed".
-    const notes = pend(), sending = ids.map(id => notes[keyOf(c, id)]?.sent ?? item(c, id)).filter(x => !!x)
+    const notes = pend(), sending = ids.map(id => { const p = notes[keyOf(c, id)]; return p?.sent ?? p?.now ?? item(c, id) }).filter(x => !!x)
     if (!sending.length) return
     edit(c, (_, pending) => { for (const r of sending) { const p = pending[keyOf(c, r.id)]; if (p) p.sent = r } })   // noted BEFORE sending
     let added: Rec[]
@@ -307,14 +405,13 @@ export function createEngine(d: EngineDeps) {
   }
 
   async function sendSettings() {
-    const dirty = d.kv.get<string[]>('settings:dirty') ?? []
-    if (!dirty.length) return
-    const sent = settings() as unknown as Record<string, unknown>
-    await d.remote.saveSettings(Object.fromEntries(dirty.map(k => [k, sent[k]])) as Partial<Settings>)
+    const sent = dirtySettings(), now = settings(), keys = Object.keys(sent)
+    if (!keys.length) return
+    await d.remote.saveSettings(Object.fromEntries(keys.map(k => [k, field(now, k)])) as Partial<Settings>)
     if (!alive) return
-    const now = settings() as unknown as Record<string, unknown>
-    const left = (d.kv.get<string[]>('settings:dirty') ?? []).filter(k => JSON.stringify(now[k]) !== JSON.stringify(sent[k]))
-    if (left.length) d.kv.set('settings:dirty', left); else d.kv.remove('settings:dirty')
+    const left = dirtySettings()
+    for (const k of keys) if (left[k]?.at === sent[k].at) delete left[k]; else if (left[k]) left[k].base = field(now, k)
+    keepDirty(left)
   }
 
   async function sendTimer() {
@@ -357,16 +454,16 @@ export function createEngine(d: EngineDeps) {
   }
 
   /* ---------------- when to work ---------------- */
-  const hasWork = () => needPull || !!d.kv.get<string[]>('settings:dirty')?.length || !!d.kv.get('timer:dirty') || Object.values(pend()).some(p => !p.problem)
+  const hasWork = () => needPull || Object.keys(dirtySettings()).length > 0 || !!d.kv.get('timer:dirty') || Object.values(pend()).some(p => !p.problem)
 
   async function work() {
     if (!alive || !started || !hasWork()) return
     busy = true; d.onOverview()
     try {
-      await d.exclusive(async () => { if (needPull) await pull(); if (alive) await push() })
+      await d.exclusive(async () => { dropLooseNotes(); if (needPull) await pull(); if (alive) await push() })
       if (!alive) return
       offline = false; wait = FIRST_RETRY
-      busy = false
+      busy = false; quiet = false
       if (!overview().pending) d.kv.set('savedAt', new Date(d.now()).toISOString())
       if (hasWork()) schedule(1_000)
     } catch (e) {
@@ -375,7 +472,7 @@ export function createEngine(d: EngineDeps) {
       offline = true
       schedule(wait * (0.75 + d.random() * 0.5))
       wait = Math.min(wait * 2, LONGEST_RETRY)
-    } finally { busy = false }
+    } finally { busy = false; quiet = false }
     d.onOverview()
   }
   function schedule(ms: number) { d.cancel(timer); timer = d.later(() => { void flush() }, ms) }
@@ -388,8 +485,14 @@ export function createEngine(d: EngineDeps) {
     start() { started = true; return flush() },
     /** Look for changes made elsewhere (coming back to the tab, or back online). */
     refresh() { needPull = true; wait = FIRST_RETRY; return flush() },
-    /** Try refused changes again. */
-    retry() { const p = pend(); for (const x of Object.values(p)) delete x.problem; d.kv.set('pending', p); needPull = true; return flush() },
+    /** A regular quiet look, only when that costs one small request. */
+    poll() { if (!started || busy || !incremental) return Promise.resolve(); quiet = true; needPull = true; return flush() },
+    /** The device lost its connection: say so at once, not only after the next try. */
+    lost() { if (started && !offline) { offline = true; d.onOverview() } },
+    /** Which of these records the account really has right now. */
+    async confirmed(c: CollectionName, ids: string[]) { const there = new Set(await d.remote.ids(c)); return ids.filter(id => there.has(id)) },
+    /** Try refused changes again, and compare everything once more. */
+    retry() { needAll = true; const p = pend(); for (const x of Object.values(p)) delete x.problem; d.kv.set('pending', p); needPull = true; return flush() },
     resolve(key: string, keep: 'mine' | 'theirs') {
       const x = conflicts().find(v => v.key === key)
       if (!x) return

@@ -6,10 +6,11 @@ export default defineConfig({
   reporter: [['list']], outputDir: 'node_modules/.cache/playwright',
   use: { baseURL: 'http://127.0.0.1:4188/', viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', trace: 'retain-on-failure' },
   projects: [
-    { name: 'chrome', use: { browserName: 'chromium', channel: process.env.CI ? undefined : 'chrome' }, testIgnore: /phone/ },
+    { name: 'chrome', use: { browserName: 'chromium', channel: process.env.CI ? undefined : 'chrome' }, testIgnore: /phone|without-0004/ },
+    { name: 'before-0004', use: { browserName: 'chromium', channel: process.env.CI ? undefined : 'chrome' }, testMatch: /without-0004/, dependencies: ['chrome'] },
     // Firefox, and WebKit (Safari's engine, though not Safari itself): the behaviour tests. Run with `npm run test:browser -- --project=firefox`.
-    { name: 'firefox', use: { browserName: 'firefox' }, testIgnore: /quality|phone/ },
-    { name: 'webkit', use: { browserName: 'webkit' }, testIgnore: /quality|phone/ },
+    { name: 'firefox', use: { browserName: 'firefox' }, testIgnore: /quality|phone|without-0004/ },
+    { name: 'webkit', use: { browserName: 'webkit' }, testIgnore: /quality|phone|without-0004/ },
     { name: 'phone', use: { ...devices['iPhone 15'], browserName: 'webkit' }, testMatch: /phone/ },
   ],
   webServer: [

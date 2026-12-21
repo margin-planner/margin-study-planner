@@ -24,3 +24,6 @@ margin-data*.sql
 backup*.sql
 .vscode/
 .idea/
+margin-*.backup
+*.backup.part
+margin-backup.env

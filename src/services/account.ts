@@ -7,7 +7,7 @@ import { supabaseRemote } from '../sync/remote'
 import { store } from '../state/store'
 import { defaultSettings, guestHome, reloadSettings } from '../state/settings'
 import { toast } from '../components/ui/Toast'
-import { NAMESPACE, accountArea, clearAccountArea, driver, scoped } from './storage'
+import { NAMESPACE, accountArea, accountStorage, clearAccountArea, driver } from './storage'
 import { accountRepositories, localRepositories, setRepositories } from './repository'
 import { COLLECTIONS } from './mappers'
 import { stableUuid } from './ids'
@@ -35,6 +35,10 @@ export const useAccount = () => useSyncExternalStore(subscribe, () => state, () 
 export const useSync = () => useSyncExternalStore(subscribe, () => overview, () => overview)
 export const useGuestItems = () => useSyncExternalStore(subscribe, () => guestItems, () => guestItems)
 export const getAccount = () => state
+/** Changes made while signed in that wait on this device until that person signs in again. (Not whose: the browser may be shared.) */
+let left = 0
+const countLeft = () => { left = state.status === 'guest' ? driver.keys('acct:').filter(k => k.endsWith(':pending')).reduce((n, k) => n + Object.keys(driver.get<object>(k) ?? {}).length, 0) : 0 }
+export const useWaitingWork = () => useSyncExternalStore(subscribe, () => left, () => left)
 /** Separates one-off notes ("seen the welcome") per person. */
 export const currentArea = () => state.status === 'signed-in' ? accountArea(state.userId) : ''
 
@@ -43,10 +47,12 @@ let area: KV | null = null
 
 /* ---------------- opening and closing an account on this device ---------------- */
 
+const SETTING: Record<string, string> = { name: 'Your name', theme: 'The theme', motion: 'The motion setting', weekStartsOn: 'The first day of the week', timeFormat: 'The time format', dayStartHour: 'The timetable hours', dayEndHour: 'The timetable hours', dailyStudyGoalMinutes: 'Your daily study goal', defaultSessionMinutes: 'The session length' }
 const SAYS: Record<Notice['type'], (t: string) => string> = {
   conflict: t => `“${t}” was changed on two devices. Choose which version to keep in Settings.`,
   restored: t => `“${t}” was deleted on another device, but you changed it here, so it was kept.`,
   kept: t => `“${t}” was changed on another device, so it wasn't deleted.`,
+  setting: t => `${SETTING[t] ?? 'A setting'} was also changed on another device. The newer choice was kept; change it again if you prefer the other.`,
   timer: t => `A timer for “${t}” was running on another device. Its time was saved.`,
 }
 
@@ -69,7 +75,7 @@ function lazyRemote(userId: string): Remote {
 
 function open(person: Person) {
   if (engine) close()
-  const kv = scoped(accountArea(person.id))
+  const kv = accountStorage(person.id, COLLECTIONS)
   const e: Engine = createEngine({
     kv, defaults: defaultSettings, remote: lazyRemote(person.id),
     onChange: what => { if (engine !== e) return; if (what === 'settings' || what === 'timer') reloadSettings(); else void store.refresh(what) },
@@ -89,7 +95,7 @@ function open(person: Person) {
   reloadSettings({ getSettings: e.settings, setSettings: e.setSettings, getTimer: e.timer, setTimer: e.setTimer })
   state = { status: 'signed-in', email: person.email, userId: person.id }
   overview = e.overview()
-  emit()
+  countLeft(); emit()
 }
 
 /** Back to guest mode. The account's data on this device is only removed when `forget` is set. */
@@ -100,7 +106,7 @@ function close(forget = false) {
   reloadSettings(guestHome)
   state = { status: supabaseConfigured ? 'guest' : 'disabled' }
   if (forget && was.status === 'signed-in') clearAccountArea(was.userId)
-  emit()
+  countLeft(); emit()
 }
 
 /* ---------------- signing in ---------------- */
@@ -169,9 +175,9 @@ function checkSignedIn() {
   if (now?.id === state.userId) return
   if (now) { location.reload(); return }                        // someone else: start again as them
   // Another tab signed out on purpose (it removed the account's copy), or the sign-in simply ran out (kept).
-  const removed = !area?.get('loaded'), left = overview.pending
+  const removed = !area?.get('loaded'), unsent = overview.pending
   close(removed); void store.hydrate()
-  toast(left && !removed ? `You've been signed out. ${left} unsaved change${left === 1 ? ' is' : 's are'} kept for when you sign in again.` : "You've been signed out.", undefined, 8000)
+  toast(unsent && !removed ? `You've been signed out. ${unsent} unsaved change${unsent === 1 ? ' is' : 's are'} kept for when you sign in again.` : "You've been signed out.", undefined, 8000)
 }
 
 /* ---------------- signing out and deleting ---------------- */
@@ -238,17 +244,36 @@ export async function addGuestWork() {
   if (state.status !== 'signed-in' || !area || !engine) return 0
   const kv = area, e = engine, { work, count } = await guestWork(state.userId), repos = accountRepositories(e, state.userId)
   for (const [c, xs] of work) if (xs.length) await repos[c].seed(xs as never)
-  kv.set('moved', work.map(([c, xs]) => [c, xs.map(x => [x.id, x.updatedAt])]))   // (only now: "saved" must mean saved WITH them)
+  // Which record in the account each guest record became. (Written only now: "saved" must mean saved WITH them.)
+  const names = new Map(e.list('subjects').map(x => [String(x.name).trim().toLowerCase(), x.id])), moved: Moved = []
+  for (const [c, xs] of work) for (const x of xs) {
+    const own = await stableUuid(state.userId, x.id), id = [x.id, own].find(i => e.item(c, i)) ?? names.get(String((x as { name?: string }).name).trim().toLowerCase())
+    if (id) moved.push([c, x.id, x.updatedAt, id])
+  }
+  kv.set('moved-2', moved)
   guestItems = 0; emit()
   void e.flush()
   return count
 }
 export function declineGuestWork() { area?.set('guest', 'declined'); guestItems = 0; emit() }
+type Moved = [CollectionName, string, string, string][]   // list, guest id, guest version, id in the account
+let clearing = false
+/** Everything is sent: ask the account whether it really has each record, and only then remove the guest's copy. */
 async function clearMovedGuestWork(kv: KV) {
-  const moved = kv.get<[CollectionName, [string, string][]][]>('moved')
-  if (!moved) return
-  kv.remove('moved')
-  for (const [c, xs] of moved) { const m = new Map(xs); await localRepositories[c].removeWhere((x: BaseEntity) => x.origin === 'user' && m.get(x.id) === x.updatedAt) }
+  const moved = kv.get<Moved>('moved-2'), e = engine
+  if (!moved || !e || clearing) return
+  clearing = true
+  try {
+    const left: Moved = []
+    for (const c of COLLECTIONS) {
+      const mine = moved.filter(m => m[0] === c)
+      if (!mine.length) continue
+      const there = new Set(await e.confirmed(c, mine.map(m => m[3]))), safe = new Map(mine.filter(m => there.has(m[3])).map(m => [m[1], m[2]]))
+      left.push(...mine.filter(m => !there.has(m[3])))
+      await localRepositories[c].removeWhere((x: BaseEntity) => safe.get(x.id) === x.updatedAt)
+    }
+    if (engine === e) { if (left.length) kv.set('moved-2', left); else kv.remove('moved-2') }
+  } catch { /* no connection: asked again at the next "saved" */ } finally { clearing = false }
 }
 
 /* ---------------- sync controls for the pages ---------------- */
@@ -276,7 +301,7 @@ export function tidyOldInstall() {
 export function initAccount() {
   tidyOldInstall()
   const person = storedPerson()
-  if (person) open(person)
+  if (person) open(person); else countLeft()
   const q = new URLSearchParams(location.search), code = q.get('code'), failed = q.has('error_description') || /error_description=/.test(location.hash)
   if (!supabaseConfigured || (!code && !failed)) return
   history.replaceState(null, '', location.pathname + (code ? '#overview' : '#preferences'))
@@ -289,13 +314,20 @@ export function initAccount() {
     .catch(() => { if (state.status === 'connecting') { state = { status: 'guest' }; emit() } expired() })
 }
 
+const POLL = 60_000
 /** Called after the first render. */
 export function startAccount() {
   if (engine) void connect()
   let last = Date.now()
   const look = (pause: number) => { if (engine && Date.now() - last > pause) { last = Date.now(); void engine.refresh() } }
   addEventListener('online', () => look(0))
+  addEventListener('offline', () => engine?.lost())
+  // While the planner is open: one small question a minute, "has anything changed?"
+  setInterval(() => { if (engine && document.visibilityState === 'visible' && navigator.onLine !== false) void engine.poll() }, POLL)
   // Another tab saved something for this account: show the same status here.
-  addEventListener('storage', e => { if (engine && state.status === 'signed-in' && e.key?.startsWith(NAMESPACE + accountArea(state.userId))) { overview = engine.overview(); emit() } })
+  addEventListener('storage', e => { if (engine && state.status === 'signed-in' && e.key?.startsWith(NAMESPACE + accountArea(state.userId))) {
+    overview = engine.overview(); emit()
+    if (e.newValue === null && COLLECTIONS.some(c => e.key!.endsWith(`:${c}`))) void engine.refresh()   // the other tab needed the space: fetch our own copy
+  } })
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(30_000) })
 }

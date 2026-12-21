@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ActiveTimer, CollectionName, Settings } from '../types'
-import { TABLES, fromRow, toRow, type Row } from '../services/mappers'
+import { COLLECTIONS, TABLES, fromRow, toRow, type Row } from '../services/mappers'
 import { checkRecord } from '../services/validate'
-import { syncError, type Remote } from './engine'
+import { syncError, type Remote, type RemoteState } from './engine'
 import type { Rec } from './merge'
 
 /** The account side of the sync engine: Supabase tables. Row Level Security limits every call to the signed-in person. */
@@ -36,14 +36,33 @@ export function supabaseRemote(client: SupabaseClient, userId: string, defaults:
     return r ?? ({ ...fromRow<Rec>(c, row) })
   }
   return {
-    async list(c) {
+    async state() {
+      const { data, error, status } = await client.rpc('sync_state')
+      if (error?.code === 'PGRST202' || error?.code === '42883') return null          // migration 0004 isn't applied: works, but downloads everything
+      const s = check<Row>({ data, error, status })
+      const lists = Object.fromEntries(COLLECTIONS.map(c => { const [count, newest] = s[TABLES[c]] as [number, string | null]; return [c, { count, newest }] })) as RemoteState['lists']
+      return { now: s.now as string, lists, settings: s.settings as string | null, timer: s.timer as string | null }
+    },
+    async ids(c) {
+      const out: string[] = []
+      for (;;) {
+        let q = client.from(TABLES[c]).select('id', { count: 'exact' }).order('id').limit(PAGE)
+        if (out.length) q = q.gt('id', out[out.length - 1])
+        const res = await q.retry(false), page = check<{ id: string }[] | null>(res) ?? []
+        out.push(...page.map(r => r.id))
+        if (!page.length || page.length >= (res.count ?? Infinity)) return out
+      }
+    },
+    async list(c, since, onPage) {
       // Pages by id until everything has arrived: the server may cap the size of one answer.
       const rows: Row[] = []
       for (;;) {
         let q = client.from(TABLES[c]).select('*', { count: 'exact' }).order('id').limit(PAGE)
+        if (since) q = q.gte('updated_at', since)
         if (rows.length) q = q.gt('id', rows[rows.length - 1].id as string)
         const res = await q.retry(false), page = check<Row[] | null>(res) ?? []
         rows.push(...page)
+        if (page.length) onPage?.(page.map(r => readable(c, r)).filter(x => !!x))
         if (!page.length || page.length >= (res.count ?? Infinity)) break
       }
       return rows.map(r => readable(c, r)).filter(x => !!x)
@@ -64,15 +83,16 @@ export function supabaseRemote(client: SupabaseClient, userId: string, defaults:
 
     async loadSettings() {
       const [p, s] = await Promise.all([
-        client.from('profiles').select('display_name').eq('id', userId).maybeSingle().retry(false),
+        client.from('profiles').select('display_name, updated_at').eq('id', userId).maybeSingle().retry(false),
         client.from('user_settings').select('*').eq('user_id', userId).maybeSingle().retry(false),
       ])
       const name = (check<Row | null>(p)?.display_name as string | undefined) ?? '', row = check<Row | null>(s)
-      if (!row) return { ...defaults, name }
-      return {
+      const times = [check<Row | null>(p)?.updated_at, row?.updated_at].filter(Boolean).map(t => Date.parse(t as string)), changedAt = times.length ? new Date(Math.max(...times)).toISOString() : null
+      if (!row) return { settings: { ...defaults, name }, changedAt }
+      return { changedAt, settings: {
         ...defaults, ...Object.fromEntries(Object.entries(COLUMNS).map(([k, col]) => [k, row[col]])), name,
         notifications: { deadlines: row.notify_deadlines, sessions: row.notify_sessions, dailySummary: row.notify_daily_summary, reminderLeadMinutes: row.reminder_lead_minutes },
-      } as Settings
+      } as Settings }
     },
     async saveSettings(patch) {
       if (patch.name !== undefined) check(await client.from('profiles').update({ display_name: patch.name.slice(0, 40) }).eq('id', userId))

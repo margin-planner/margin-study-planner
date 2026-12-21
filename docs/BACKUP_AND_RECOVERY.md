@@ -1,0 +1,63 @@
+# Backup and recovery
+
+Supabase's free plan has **no backups**. `scripts/backup.mjs` makes our own. **It is ready and tested, but not running yet:** it needs the database password, which only you may enter.
+
+**Margin has no backup until step 4 below has been done and a practice restore has succeeded.** A tool is not a backup.
+
+| Goal | Value |
+|---|---|
+| At most this much lost (RPO) | 24 hours, with one backup a day |
+| Working again within (RTO) | 2 hours: new project, migrations, restore, new keys on Vercel. The restore itself took seconds in tests |
+
+## What it does
+Reads all tables in one read-only snapshot, so records always fit together, compresses and encrypts them (AES-256-GCM, key from your passphrase), and opens the
+finished file again to check every table's checksum before giving it its name. Password hashes and tokens are left out: people simply ask for a new code.
+
+## Set up once
+1. Supabase → **Connect → Session pooler**: copy the address. Database → Settings → SSL: download the certificate.
+2. Choose a passphrase of at least 16 characters and keep it in a password manager. **Without it the files are worthless.** Don't keep it next to them.
+3. A private file outside this folder, for example `C:\Users\YOU\margin-backup.env`, readable only by you:
+   ```
+   BACKUP_DATABASE_URL=...
+   BACKUP_CA_FILE=C:\Users\YOU\prod-ca.crt
+   BACKUP_PASSPHRASE=...
+   ```
+4. Try it, into a folder that is copied off this PC (OneDrive is fine, the files are encrypted):
+   ```
+   node --env-file=C:\Users\YOU\margin-backup.env scripts/backup.mjs create "C:\Users\YOU\OneDrive\MarginBackups" --keep 30
+   ```
+5. Every day: Windows Task Scheduler → Create Task → daily, "Run task as soon as possible after a scheduled start is missed", action `node` with the arguments above, "Start in" this folder.
+   It only runs while the PC is on.
+6. Once a week: `... scripts/backup.mjs status "FOLDER"`. It opens the newest file and says so if it is more than a day old.
+
+Never store backups in this repository or as files of GitHub Actions: the repository is public.
+
+## Check, every month and before every migration
+```
+node --env-file=... scripts/backup.mjs drill "PATH\margin-....backup"
+```
+This restores the file into a temporary database in memory and compares every table. It changes nothing.
+
+## When something goes wrong
+| What | First | Then |
+|---|---|---|
+| **One person deleted something by mistake** | "Undo" right after; or their own file (Settings → Data → Import adds what is missing) | `drill` shows whether a backup has it. There is no tool for bringing back one person's records: that is manual work in a copy, never in the live database |
+| **Data is damaged or wrong for many** | Stop the cause: Vercel → promote the previous deployment | Make a backup of the damaged state too. Restore the last good one into a **new** project, compare, then switch (below) |
+| **Supabase is down or paused** | Paused: dashboard → Restore. Down: status.supabase.com. Margin keeps working offline and sends everything later | Only after days without an end: new project (below) |
+| **Database password lost or leaked** | Supabase → Database → Settings → reset it. The site doesn't use it, so nothing breaks | Update the backup's env file |
+| **Backup passphrase lost** | Existing files can't be opened by anyone, ever | New passphrase, new backup at once |
+| **Publishable key or project changed** | Supabase → API Keys | New value in Vercel, redeploy |
+| **A migration failed** | Nothing of it was applied | [MIGRATION_GUIDE.md](MIGRATION_GUIDE.md) |
+| **A deployment failed** | Vercel keeps the old one running | [PRODUCTION_DEPLOYMENT_RUNBOOK.md](PRODUCTION_DEPLOYMENT_RUNBOOK.md), step 8 |
+
+## When the database is lost
+1. Stop and think: is it really lost, or is the project only paused (dashboard → Restore)?
+2. New Supabase project. Run `0001` to `0004` in order.
+3. `RESTORE_DATABASE_URL=...` (the new project) and `scripts/backup.mjs restore FILE`. It refuses a database that already has data, and keeps nothing unless every table is identical.
+4. Sign-in and email settings again: [EMAIL.md](EMAIL.md). On Vercel the two new values; in `vercel.json` the new project's address (`connect-src`); then deploy.
+5. Everybody has to sign in again. Devices that still have unsent work send it then.
+
+## Proven, and not proven
+**Proven** on Postgres 17.12 (`tests/db/backup.test.ts`): 6,300 tasks and all other tables came back identical, including times, special characters and links; people could go on working; a wrong passphrase, a damaged
+file and a database in use are refused; a failed restore leaves nothing behind; a backup made while people were saving was consistent; each person had exactly their own records again; files cut off at any point are refused; 300,000 records took 6 seconds to back up (16 MB) and 17 to restore and compare.
+**Not proven:** a restore into a real Supabase project. Its sign-in tables have more columns than our imitation. Do it once with a second free project before launch (the free plan limits how many can be active).

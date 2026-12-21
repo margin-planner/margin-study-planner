@@ -8,7 +8,7 @@ import { IconButton, PageSkeleton, cx } from '../components/ui'
 import { pageTransition, ease } from '../lib/motion'
 import { resolvedTheme, timerElapsed, updateSettings, useSettings, useTimer } from '../state/settings'
 import { useCollection } from '../state/store'
-import { useAccount, useSync } from '../services/account'
+import { useAccount, useSync, useWaitingWork } from '../services/account'
 import { GuestOffer, SyncLine } from '../components/AccountPanel'
 import { Reminders } from '../components/Reminders'
 import { Welcome } from '../components/Welcome'
@@ -31,6 +31,9 @@ const MOBILE_PRIMARY: AppRoute[] = ['overview', 'tasks', 'timetable', 'calendar'
 
 export default function AppShell({ route }: { route: AppRoute }) {
   const Page = useMemo(() => page(route), [route])
+  // A new device that is still fetching the account: "No tasks yet" would be wrong.
+  const account = useAccount(), sync = useSync(), some = [useCollection('tasks'), useCollection('subjects'), useCollection('sessions'), useCollection('events'), useCollection('goals'), useCollection('timetable')].some(x => x.length)
+  const waiting = account.status === 'connecting' || (account.status === 'signed-in' && !sync.loaded && sync.status !== 'offline' && !some)
   const [palette, setPalette] = useState(false)
   const [more, setMore] = useState(false)
   const main = useRef<HTMLElement>(null)
@@ -74,7 +77,7 @@ export default function AppShell({ route }: { route: AppRoute }) {
           <AccountBanner />
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={route} variants={pageTransition} initial="initial" animate="enter" exit="exit">
-              <ErrorBoundary><Suspense fallback={<PageSkeleton />}><Page /></Suspense></ErrorBoundary>
+              <ErrorBoundary><Suspense fallback={<PageSkeleton />}>{waiting && route !== 'preferences' ? <PageSkeleton /> : <Page />}</Suspense></ErrorBoundary>
             </motion.div>
           </AnimatePresence>
         </div>
@@ -139,7 +142,8 @@ function SidebarFooter() {
 
 /** Only when something needs saying: nothing loaded yet, or a decision is waiting. */
 function AccountBanner() {
-  const account = useAccount(), s = useSync()
+  const account = useAccount(), s = useSync(), waiting = useWaitingWork()
+  if (account.status === 'guest' && waiting > 0) return <button className="mb-5 w-full text-left rounded-[12px] bg-warning-soft px-4 py-3 text-[13.5px] text-warning font-medium" onClick={() => navigate('preferences')}>{waiting === 1 ? '1 change' : `${waiting} changes`} made in an account {waiting === 1 ? 'is' : 'are'} waiting on this device. Sign in to save {waiting === 1 ? 'it' : 'them'}.</button>
   if (account.status === 'connecting') return <p className="mb-5 text-[13.5px] text-muted" role="status">Signing you in…</p>
   if (account.status !== 'signed-in') return null
   if (!s.loaded) return <p className="mb-5 rounded-[12px] bg-surface-2 px-4 py-3 text-[13.5px] text-ink-2" role="status">{s.status === 'offline' ? "Can't reach your account, so your planner isn't on this device yet. What you add now is kept here and saved as soon as it's back." : 'Loading your planner from your account…'}</p>

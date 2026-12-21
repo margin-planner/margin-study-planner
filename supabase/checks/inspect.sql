@@ -1,5 +1,5 @@
 -- READ ONLY. One SELECT: changes nothing and shows no personal data, only structure and counts.
--- Run in Supabase → SQL Editor before and after applying migrations (see docs/DATABASE.md).
+-- Run in Supabase → SQL Editor before and after applying migrations (see docs/MIGRATION_GUIDE.md).
 with t(name) as (values ('profiles'), ('user_settings'), ('subjects'), ('tasks'), ('timetable_slots'), ('calendar_events'), ('study_sessions'), ('goals'), ('active_timers'))
 select jsonb_pretty(jsonb_build_object(
   'postgres', current_setting('server_version'),

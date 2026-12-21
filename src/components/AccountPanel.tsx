@@ -119,9 +119,9 @@ export function SyncLine({ className = 'text-[12.5px]' }: { className?: string }
   if (account.status !== 'signed-in') return <p className={`${className} text-muted truncate`}>Saved on this device</p>
   const [icon, text, tone] = s.conflicts.length ? [<TriangleAlert size={12} key="i" />, `${plural(s.conflicts.length, 'change')} to review`, 'text-warning']
     : s.status === 'offline' ? [<CloudOff size={12} key="i" />, s.pending ? `Offline: ${plural(s.pending, 'change')} waiting` : s.loaded ? 'Offline: showing the last copy' : "Can't reach your account", 'text-warning']
-    : s.status === 'problem' ? [<TriangleAlert size={12} key="i" />, `${plural(s.problems.length, 'change')} not saved`, 'text-warning']
-    : s.status === 'saved' ? [<Check size={12} key="i" />, 'Saved to your account', 'text-muted']
-    : [<RefreshCw size={12} key="i" />, s.status === 'starting' || !s.pending ? 'Checking your account…' : 'Saving…', 'text-muted']
+    : s.status === 'problem' ? [<TriangleAlert size={12} key="i" />, `Sync failed: ${plural(s.problems.length, 'change')} not saved`, 'text-warning']
+    : s.status === 'saved' ? [<Check size={12} key="i" />, 'Synced to your account', 'text-muted']
+    : [<RefreshCw size={12} key="i" />, s.status === 'starting' || !s.pending ? 'Syncing…' : 'Saving…', 'text-muted']
   return <p className={`${className} ${tone} flex items-center gap-1 min-w-0`} role="status" data-sync={s.status}>{icon}<span className="truncate">{text}</span></p>
 }
 

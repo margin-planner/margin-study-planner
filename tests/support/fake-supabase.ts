@@ -47,11 +47,13 @@ async function auth(path: string, url: URL, body: Record<string, string>, who: C
 }
 
 const SKIP = new Set(['select', 'order', 'limit', 'on_conflict', 'columns', 'offset'])
-async function rest(q: IncomingMessage, table: string, url: URL, body: unknown, who: Claims | null) {
+/** Pretend that migration 0004 isn't applied (as on the live project today). */
+let offline0004 = false
+async function rest(q: IncomingMessage, table: string, url: URL, body: unknown, who: Claims | null): Promise<{ rows: Record<string, unknown>[] | null; count: number | null; value?: unknown }> {
   const run = async (sql: string, params: unknown[]) => { const r = await as(db, who, sql, params); if (r.error) throw new Refused(r.error.code === '42501' ? (who ? 403 : 401) : r.error.code.startsWith('23') ? (r.error.code === '23514' ? 400 : 409) : 400, r.error); return r.rows }
-  if (table.startsWith('rpc/')) { await run(`select public.${ident(table.slice(4))}()`, []); return { rows: null, count: 0 } }
+  if (table.startsWith('rpc/')) { if (offline0004 && table === 'rpc/sync_state') throw new Refused(404, { code: 'PGRST202', message: 'no function' }); const r = await run(`select to_jsonb(public.${ident(table.slice(4))}()) v`, []); return { rows: null, value: r[0]?.v ?? null, count: 0 } }
   const params: unknown[] = [], where: string[] = [], p = (v: unknown) => `$${params.push(v !== null && typeof v === 'object' ? JSON.stringify(v) : v)}`
-  for (const [k, v] of url.searchParams) if (!SKIP.has(k)) { const m = /^(eq|gt)\.(.*)$/s.exec(v); if (!m) throw new Refused(400, { message: `filter ${v}` }); where.push(`${ident(k)}::text ${m[1] === 'eq' ? '=' : '>'} ${k === 'updated_at' ? `(${p(m[2])}::timestamptz)::text` : p(m[2])}`) }
+  for (const [k, v] of url.searchParams) if (!SKIP.has(k)) { const m = /^(eq|gte?)\.(.*)$/s.exec(v); if (!m) throw new Refused(400, { message: `filter ${v}` }); where.push(k === 'updated_at' ? `updated_at ${m[1] === 'eq' ? '=' : '>='} ${p(m[2])}::timestamptz` : `${ident(k)}::text ${m[1] === 'eq' ? '=' : '>'} ${p(m[2])}`) }
   const cond = where.length ? ` where ${where.join(' and ')}` : '', t = `public.${ident(table)}`, prefer = String(q.headers.prefer ?? ''), cap = 1000   // Supabase's default limit per answer
   const known = new Set((await db.query<{ column_name: string }>("select column_name from information_schema.columns where table_schema = 'public' and table_name = $1", [table])).rows.map(r => r.column_name))
   const cols = (rows: object[]) => { const cs = [...new Set(rows.flatMap(r => Object.keys(r)))], bad = cs.find(c => !known.has(c)); if (bad) throw new Refused(400, { code: 'PGRST204', message: `Could not find the '${bad}' column` }); return cs }
@@ -83,12 +85,14 @@ createServer((q, r) => {
       // For the tests only: the code and link an email would hold, and a look inside the database.
       if (url.pathname === '/test/code') return send(200, codes.get(url.searchParams.get('email')!) ?? {})
       if (url.pathname === '/test/link') return send(200, { code: [...links].filter(([, l]) => l.email === url.searchParams.get('email')).pop()?.[0] })
+      if (url.pathname === '/test/without-0004') { offline0004 = url.searchParams.get('on') === '1'; return send(200, {}) }
       if (url.pathname === '/test/revoke') { for (const [t, e] of refresh) if (e === url.searchParams.get('email')) refresh.delete(t); return send(200, {}) }
       if (url.pathname === '/test/session') return send(200, await session(url.searchParams.get('email')!))
       if (url.pathname === '/test/sql') return send(200, (await db.query(body.sql, body.params)).rows)
       if (url.pathname.startsWith('/auth/v1/')) { const path = url.pathname.slice(9); return send(path === 'logout' ? 204 : 200, await auth(path, url, body, who)) }
       if (url.pathname.startsWith('/rest/v1/')) {
-        const { rows, count } = await rest(q, url.pathname.slice(9), url, body, who), one = String(q.headers.accept).includes('vnd.pgrst.object')
+        const { rows, count, value } = await rest(q, url.pathname.slice(9), url, body, who), one = String(q.headers.accept).includes('vnd.pgrst.object')
+        if (value !== undefined && value !== null) return send(200, value)
         if (one && rows?.length !== 1) return send(406, { code: 'PGRST116', message: 'not one row', details: `The result contains ${rows?.length ?? 0} rows` })
         return send(rows ? 200 : 204, one ? rows![0] : rows, { 'content-range': `*/${count ?? '*'}` })
       }

@@ -8,6 +8,12 @@
 -- KEEPS the tightened rights (no TRUNCATE): the app never needed them.
 -- =====================================================================
 begin;
+-- Wait for saves that are under way, then hold new ones back until this is done (well under a second).
+-- All tables at once, in this order, so that this and people's saves can't block each other.
+-- "lock timeout" or "deadlock detected" means: nothing was changed, simply run the file again.
+set local lock_timeout = '10s';
+lock table public.active_timers, public.goals, public.study_sessions, public.calendar_events, public.timetable_slots,
+  public.tasks, public.subjects, public.user_settings, public.profiles in access exclusive mode;
 drop trigger if exists subjects_limit on public.subjects;
 drop trigger if exists tasks_limit on public.tasks;
 drop trigger if exists timetable_slots_limit on public.timetable_slots;
