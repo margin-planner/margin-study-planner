@@ -26,6 +26,7 @@ type DirtySettings = Record<string, { base: unknown; at: number }>
 export interface Conflict { key: string; collection: CollectionName; id: string; title: string; mine: Rec; fields: string[]; at: string }
 export type Notice =
   | { type: 'conflict'; title: string }
+  | { type: 'refused'; title: string }    // a setting the account can't store
   | { type: 'restored'; title: string }   // deleted elsewhere, but changed here: kept
   | { type: 'kept'; title: string }       // changed elsewhere, so our deletion was not done
   | { type: 'setting'; title: string }     // changed on two devices: the newer choice was kept
@@ -51,6 +52,8 @@ export interface Remote {
   /** Change fields only if the record is still `version`. Null: it isn't (or it is gone). */
   update(c: CollectionName, id: string, version: string, patch: Partial<Rec>): Promise<Rec | null>
   remove(c: CollectionName, id: string, version: string): Promise<boolean>
+  /** The same change to (or, without a patch, the deletion of) many records that are all still the given version. Returns those it was done to. */
+  many(c: CollectionName, items: { id: string; version: string }[], patch: Partial<Rec> | null): Promise<Rec[]>
   loadSettings(): Promise<{ settings: Settings; changedAt: string | null }>
   saveSettings(patch: Partial<Settings>): Promise<void>
   loadTimer(): Promise<ActiveTimer | null>
@@ -76,7 +79,7 @@ export interface EngineDeps {
 
 /** Changes that were being saved while we looked can appear a little late: look back this far each time. */
 const OVERLAP = 60_000
-const FIRST_RETRY = 3_000, LONGEST_RETRY = 300_000, BATCH = 400
+const FIRST_RETRY = 3_000, LONGEST_RETRY = 300_000, BATCH = 400, MANY = 100
 const DELETE_ORDER = [...COLLECTIONS].reverse()
 const keyOf = (c: CollectionName, id: string) => `${c}:${id}`
 const split = (key: string) => { const i = key.indexOf(':'); return [key.slice(0, i) as CollectionName, key.slice(i + 1)] as const }
@@ -134,6 +137,17 @@ export function createEngine(d: EngineDeps) {
       }
     }, true)
     changed()
+  }
+  /**
+   * Save a form that was opened some time ago. `seen`: the record as it was then. Fields that changed elsewhere in the
+   * meantime are kept; one that was changed in both places becomes a question, like any other clash.
+   */
+  function amend(c: CollectionName, seen: Rec, mine: Rec) {
+    const now = item(c, seen.id)
+    if (!now) return
+    const m = merge(c, seen, mine, now)
+    if (!same(m.record, now)) put(c, [{ ...m.record, updatedAt: mine.updatedAt }])
+    if (m.contested.length) { note(c, seen.id, mine, m.contested); d.onOverview() }
   }
   function remove(c: CollectionName, ids: string[]) {
     edit(c, (list, pending) => {
@@ -406,16 +420,51 @@ export function createEngine(d: EngineDeps) {
     edit(c, (list, pending) => {
       if (theirs) { if (pending[k]?.kind === 'delete') settleDelete(c, theirs, list, pending, later) }
       else if (pending[k]?.kind === 'delete') delete pending[k]
-      else if (pending[k]) pending[k] = { kind: 'create' }                          // undone while we were deleting it
+      else if (list.has(id)) pending[k] = { kind: 'create' }                       // undone while we were deleting it: it has to go back
     })
     later.forEach(f => f())
     if (theirs && again < 4) return drop(c, id, again + 1)
   }
 
+  /** Many records with the same change (a subject was deleted, a list was cleared): together instead of one by one. */
+  async function together(c: CollectionName, kind: 'update' | 'delete') {
+    const notes = pend(), alike = new Map<string, string[]>()
+    for (const id of waiting(c, kind)) {
+      const p = notes[keyOf(c, id)]
+      if (!p.base || (kind === 'update' && !p.now)) continue
+      const patch = kind === 'delete' ? '' : JSON.stringify(changedFields(p.base, p.now!).sort().map(f => [f, p.now![f] ?? null]))
+      alike.set(patch, [...alike.get(patch) ?? [], id])
+    }
+    for (const [patch, all] of alike) if (all.length >= 5) for (let i = 0; i < all.length && alive; i += MANY) {
+      const sent = new Map(all.slice(i, i + MANY).map(id => [id, notes[keyOf(c, id)]]))
+      let rows: Rec[]
+      try { rows = await d.remote.many(c, [...sent].map(([id, p]) => ({ id, version: p.base!.updatedAt })), patch ? Object.fromEntries((JSON.parse(patch) as [string, unknown][]).map(([f, v]) => [f, v ?? undefined])) as Partial<Rec> : null) } catch (x) {
+        if (passing(x as SyncError) && (x as SyncError).code !== '23503') throw x
+        return                                                                      // something in it was refused: one by one tells which
+      }
+      if (!alive) return
+      const later: (() => void)[] = []
+      edit(c, (list, pending) => { for (const r of rows) {
+        const k = keyOf(c, r.id), cur = pending[k]
+        if (!patch) { if (cur?.kind === 'delete') delete pending[k]; else if (list.has(r.id)) pending[k] = { kind: 'create' }; continue }   // (undone while it was being deleted)
+        if (!cur) continue
+        if (cur.kind === 'delete') pending[k] = { kind: 'delete', base: r }
+        else settle(c, r, sent.get(r.id)!.now!, list, pending, later)
+      } })
+      later.forEach(f => f())
+    }
+  }
+
   async function sendSettings() {
     const sent = dirtySettings(), now = settings(), keys = Object.keys(sent)
     if (!keys.length) return
-    await d.remote.saveSettings(Object.fromEntries(keys.map(k => [k, field(now, k)])) as Partial<Settings>)
+    try { await d.remote.saveSettings(Object.fromEntries(keys.map(k => [k, field(now, k)])) as Partial<Settings>) } catch (x) {
+      if (passing(x as SyncError)) throw x
+      // Refused for good, e.g. hours from two devices that don't fit together. Trying again would never end: go back to what the account has.
+      keepDirty({}); d.kv.remove('marks'); needPull = true
+      d.onNotice({ type: 'refused', title: keys[0] })
+      return
+    }
     if (!alive) return
     const left = dirtySettings()
     for (const k of keys) if (left[k]?.at === sent[k].at) delete left[k]; else if (left[k]) left[k].base = field(now, k)
@@ -440,7 +489,7 @@ export function createEngine(d: EngineDeps) {
         if (secs > (s.actualSeconds as number)) { put('sessions', [{ ...s, actualSeconds: secs }]); d.onNotice({ type: 'timer', title: nameOf(s) }) }
       }
     }
-    if (!sameTimer(mine, theirs)) await d.remote.saveTimer(mine)
+    if (!sameTimer(mine, theirs)) try { await d.remote.saveTimer(mine) } catch (x) { if (passing(x as SyncError)) throw x }   // (refused for good: it goes on running here)
     if (!alive) return
     if (sameTimer(getTimer(), mine)) d.kv.remove('timer:dirty'); else d.kv.set('timer:dirty', { base: mine })
   }
@@ -451,9 +500,10 @@ export function createEngine(d: EngineDeps) {
       for (const c of COLLECTIONS) {
         const news = waiting(c, 'create')
         for (let i = 0; i < news.length && alive; i += BATCH) await create(c, news.slice(i, i + BATCH))
+        await together(c, 'update')                                                 // (whatever it leaves over goes one by one)
         for (const id of waiting(c, 'update')) if (alive) await update(c, id)
       }
-      for (const c of DELETE_ORDER) for (const id of waiting(c, 'delete')) if (alive) await drop(c, id)
+      for (const c of DELETE_ORDER) { if (alive) await together(c, 'delete'); for (const id of waiting(c, 'delete')) if (alive) await drop(c, id) }
       if (!alive) return
       await sendSettings()
       await sendTimer()
@@ -489,7 +539,7 @@ export function createEngine(d: EngineDeps) {
   function changed() { d.onOverview(); if (started) schedule(offline ? Math.min(wait, 5_000) : 250) }
 
   return {
-    list: items, item, put, remove, settings, setSettings, timer: getTimer, setTimer, overview, flush,
+    list: items, item, put, amend, remove, settings, setSettings, timer: getTimer, setTimer, overview, flush,
     start() { started = true; return flush() },
     /** Look for changes made elsewhere (coming back to the tab, or back online). */
     refresh() { needPull = true; wait = FIRST_RETRY; return flush() },

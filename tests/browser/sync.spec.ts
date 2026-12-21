@@ -64,6 +64,21 @@ test('H2: two devices: separate edits are combined, and a clash is the person\'s
   await card.getByRole('button', { name: "Keep this device's" }).click(); await expect.poll(async () => (await inAccount(me, 'tasks'))[0].notes).toBe('phone'); await expect(card).toHaveCount(0)
 })
 
+test('a form that was open while another device changed the task does not undo that change', async ({ browser }) => {
+  const me = someone(), a = await (await browser.newContext()).newPage(), b = await (await browser.newContext()).newPage()
+  await visit(a); await signIn(a, me); await go(a, 'tasks'); await quickAdd(a, 'shared'); await synced(a); await visit(b); await signIn(b, me); await go(b, 'tasks')
+  await a.getByRole('button', { name: /^shared/ }).click(); await b.getByRole('button', { name: /^shared/ }).click(); await b.getByLabel('Notes').fill('written on B'); await b.getByRole('button', { name: 'Save changes' }).click()
+  await expect.poll(async () => (await inAccount(me, 'tasks'))[0].notes).toBe('written on B'); const heard = a.waitForResponse(r => r.url().includes('/tasks?')); await a.evaluate(() => dispatchEvent(new Event('online'))); await heard; await synced(a)
+  await a.getByRole('radio', { name: 'urgent' }).click(); await a.getByRole('button', { name: 'Save changes' }).click(); await expect.poll(async () => (await inAccount(me, 'tasks'))[0]).toMatchObject({ notes: 'written on B', priority: 'urgent' })
+})
+test('deleting a subject with hundreds of tasks, and clearing them, takes a few requests and can be undone', async ({ page }) => {
+  const me = someone(), N = 300; await visit(page); await signIn(page, me)
+  await sql("with u as (select id from auth.users where email = $1), s as (insert into public.subjects(user_id, name, color) select id, 'Bio', '#112233' from u returning id, user_id) insert into public.tasks(user_id, subject_id, title, completed, completed_at) select s.user_id, s.id, 't' || i, true, now() from s, generate_series(1, $2::int) i", [me, N])
+  await go(page, 'subjects'); await synced(page); let sent = 0; page.on('request', r => { if (/(PATCH|DELETE)/.test(r.method())) sent++ }); const linked = async () => Number((await inAccount(me, 'tasks', 'subject_id')).filter(t => t.subject_id).length)
+  await page.getByRole('button', { name: /Bio/ }).first().click(); await page.getByRole('button', { name: 'Delete subject' }).click(); await page.getByRole('dialog').last().getByRole('button', { name: 'Delete subject' }).click(); await expect.poll(linked).toBe(0); await synced(page)
+  await page.getByRole('button', { name: 'Undo' }).click(); await expect.poll(linked).toBe(N); await synced(page); expect(sent).toBeLessThan(20)
+  await go(page, 'tasks'); await page.getByRole('radio', { name: 'Done' }).or(page.getByRole('button', { name: 'Done', exact: true })).first().click(); await page.getByRole('button', { name: `Clear ${N} completed` }).click(); await expect.poll(async () => (await inAccount(me, 'tasks')).length).toBe(0); await synced(page)
+})
 test('H3: more than 1,000 sessions are all there, the newest included', async ({ page }) => {
   const me = someone(); await visit(page); await signIn(page, me)
   await sql("insert into public.study_sessions(user_id, title, session_date, planned_minutes, actual_seconds, status, completed_at) select (select id from auth.users where email = $1), case when i > 2300 then 'newest' else 'old' end, date '2025-01-01' + i / 10, 50, 3000, 'completed', now() - (2305 - i) * interval '1 hour' from generate_series(1, 2305) i", [me])

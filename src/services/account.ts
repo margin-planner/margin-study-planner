@@ -54,6 +54,7 @@ const SAYS: Record<Notice['type'], (t: string) => string> = {
   restored: t => `“${t}” was deleted on another device, but you changed it here, so it was kept.`,
   kept: t => `“${t}” was changed on another device, so it wasn't deleted.`,
   setting: t => `${SETTING[t] ?? 'A setting'} was also changed on another device. The newer choice was kept; change it again if you prefer the other.`,
+  refused: t => `${SETTING[t] ?? 'A setting'} couldn't be saved in your account, so the earlier choice is back.`,
   timer: t => `A timer for “${t}” was running on another device. Its time was saved.`,
 }
 

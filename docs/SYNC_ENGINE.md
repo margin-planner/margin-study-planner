@@ -23,6 +23,8 @@ Notes survive a reload, a crash and days offline. After a failure the next try c
 A new device downloads everything once, in pages of 1,000 that are shown as they arrive. If that breaks off, it starts again; what arrived stays visible.
 Without migration `0004` the engine downloads everything on each visit and doesn't ask every minute.
 
+Many records with the same change (a cleared list, a deleted subject) go in packets of 100: first a look at which are still the expected version, then one request that leaves out whatever changed after that look.
+
 ## When two devices disagree
 | Situation | What happens |
 |---|---|
@@ -36,6 +38,9 @@ Without migration `0004` the engine downloads everything on each visit and doesn
 | Two running timers | The newer one runs; the time of the other is saved to its session |
 | A daily goal that already restarted on one device | The newer day counts, the older result goes into the history |
 | Settings | Merged per setting and per reminder switch. The same one on both: the newer **choice** wins, whichever device came online first, and the person is told |
+| A form was open while another device changed the record | Only what the person changed in the form is saved (`amend`). The same field: a question |
+| "Undo" while the deletion is on its way | The record is put back in the account |
+| Settings the database refuses | Set back to the account's, with a message; never tried for ever |
 | A late edit or deletion that arrives after a newer one | Refused by the version check |
 
 A CRDT was not used: people edit whole fields, not single letters in a shared text, so versions and a question are enough and much simpler.

@@ -2,7 +2,8 @@ import { Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject }
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { resolvedTheme, useSettings } from '../../../state/settings'
-import { SUBJECT } from './textures'
+
+const SUBJECT = { calc: '#3445e8', bio: '#0f8f7e', chem: '#d0652a', hist: '#b8407a', lit: '#7458e8', phys: '#2b86c9' }
 
 /**
  * Signature hero: liquid subjects.

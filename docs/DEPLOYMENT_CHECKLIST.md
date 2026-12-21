@@ -1,4 +1,4 @@
-# Production deployment runbook
+# Deployment checklist
 
 For releasing Margin 2.0. **Nothing here has been done.** Do the steps in this order; stop at the first one that doesn't give the expected result.
 Never put a key or password in this repository, an issue or a chat.
@@ -16,7 +16,7 @@ Never put a key or password in this repository, an issue or a chat.
 ## 1. Before anything
 - [ ] The commit to release passes all three GitHub checks.
 - [ ] You can sign in to GitHub, Vercel (the login that owns this project) and Supabase.
-- [ ] Vercel → Settings: Root Directory `./`, both variables set for Production **only** (Preview gets a test project's values, or none). `vercel.json` sets the build, the output folder and all headers.
+- [ ] Vercel → Settings: Root Directory `./`, both variables set for Production **only** (Preview gets a test project's values, or none). On 21 December 2026 they were set for Production *and* Preview. No build overrides, root directory empty, Node 26: as it should be. Previews need a Vercel login. `vercel.json` sets the build, the output folder and all headers.
 - [ ] A quiet hour, and nobody else changing the project.
 
 ## 2. Backup
@@ -45,7 +45,7 @@ It is safe to pause here for days: the current site works with the new database.
       Real emails from the test project need the sender set up there too; without it only members of the Supabase team get codes.
 
 ## 6. Deploy
-- [ ] Protect `main` ([RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)).
+- [ ] Protect `main` ([PRODUCTION_READINESS.md](PRODUCTION_READINESS.md)).
 - [ ] Write down the current production deployment in Vercel: that is the way back.
 - [ ] Merge the pull request. Vercel builds and switches over by itself, without downtime.
 

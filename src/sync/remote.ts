@@ -15,6 +15,9 @@ function check<T>(r: Answer<T>): T {
   return r.data
 }
 
+/** A server time in millionths of a second: the API leaves out zeros at the end, so the texts can't be compared. */
+export const micros = (t: string) => Math.floor(Date.parse(t) / 1000) * 1e6 + Number((/\.(\d+)/.exec(t)?.[1] ?? '').padEnd(6, '0').slice(0, 6))
+
 /** Settings field → [table, column]. */
 const COLUMNS: Record<string, string> = {
   theme: 'theme', motion: 'motion', density: 'density', weekStartsOn: 'week_starts_on', timeFormat: 'time_format', dayStartHour: 'day_start_hour', dayEndHour: 'day_end_hour',
@@ -80,6 +83,16 @@ export function supabaseRemote(client: SupabaseClient, userId: string, defaults:
       return r?.[0] ? read(c)(r[0]) : null
     },
     async remove(c, id, version) { return !!check<Row[] | null>(await client.from(TABLES[c]).delete().eq('id', id).eq('updated_at', version).select('id'))?.length },
+    async many(c, items, patch) {
+      // Look first which are still that version. Whatever changes after that look has a newer time than all of them (the server sets it), so the limit below leaves it alone.
+      const ids = items.map(x => x.id), want = new Map(items.map(x => [x.id, x.version]))
+      const now = check<{ id: string; updated_at: string }[] | null>(await client.from(TABLES[c]).select('id, updated_at').in('id', ids).retry(false)) ?? []
+      const still = now.filter(r => want.get(r.id) === r.updated_at)
+      if (!still.length) return []
+      const newest = still.reduce((a, b) => micros(b.updated_at) > micros(a.updated_at) ? b : a).updated_at, these = still.map(r => r.id)
+      if (!patch) return (check<{ id: string }[] | null>(await client.from(TABLES[c]).delete().in('id', these).lte('updated_at', newest).select('id')) ?? []).map(r => ({ id: r.id }) as Rec)
+      return (check<Row[] | null>(await client.from(TABLES[c]).update(toRow(c, patch, { patch: true })).in('id', these).lte('updated_at', newest).select()) ?? []).map(read(c))
+    },
 
     async loadSettings() {
       const [p, s] = await Promise.all([

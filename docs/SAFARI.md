@@ -11,9 +11,14 @@ finishes, more often on a busy computer: [WebKit bug 327297](https://bugs.webkit
 
 | Measured on GitHub's Linux computers, 21 December 2026 | Pages opened | Hung |
 |---|---|---|
-| Margin or a plain page, **with** the header (5 runs) | 2,745 | 20 |
-| of these: a plain page **without any code of Margin** | 1,038 | 7 |
-| Margin **without** the header (2 runs) | 1,770 | 0 |
+| From an empty page, **with** the header (6 runs) | 3,899 | 26 |
+| of these: a plain page **without any code of Margin** | 2,192 | 13 |
+| From an empty page, **without** the header (2 runs) | 1,770 | 0 |
+| By a normal link on another website, **with** the header (4 runs) | 4,220 | 0 |
+| By a normal link on another website, **without** the header | 1,010 | 0 |
+
+So people who follow a link were most likely never affected; whether typing the address into a new, empty tab is, can only be seen in real Safari.
+After the change the whole WebKit suite passed 5 times in a row (49 of 49 each time), and the tests that used to hang 100 times out of 100.
 
 **What was done:** the header was removed from `vercel.json`, and a unit test keeps it out. It protects sites that open or are opened as pop-up windows and hand over secrets there. Margin opens no windows, has no sign-in window, can't be
 put into a frame (`frame-ancestors 'none'`), and shares no memory between sites. What is given up: another website that opens Margin in a window can see that this window exists and send it to another address; it can't read or change anything in it.

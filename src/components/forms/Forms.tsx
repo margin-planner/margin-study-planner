@@ -42,6 +42,9 @@ async function removeWithUndo(label: string, remove: () => Promise<() => Promise
   toast(`Deleted “${label}”`, { label: 'Undo', run: () => { void undo() } })
 }
 
+/** Our own messages say what is wrong; only the browser knows about a date like "12 / -- / 2026", which it would report as empty. */
+const halfTyped = (e: FormEvent) => [...(e.currentTarget as HTMLFormElement).elements].some(x => (x as HTMLInputElement).validity?.badInput)
+
 /** Runs a save once, however often Enter or the button is pressed, and keeps the form open if it fails. */
 function useSave(setErr: (m?: string) => void) {
   const busy = useRef(false)
@@ -66,12 +69,13 @@ export function TaskForm({ open, onClose, task, defaults }: { open: boolean; onC
   useEffect(() => { if (open) { setErr(undefined); setF(task ? { title: task.title, notes: task.notes ?? '', subjectId: task.subjectId, priority: task.priority, category: task.category, dueDate: task.dueDate, dueTime: task.dueTime ?? '', estimateMinutes: task.estimateMinutes, repeat: task.repeat, repeatUntil: task.repeatUntil } : { ...blank, ...defaults, notes: defaults?.notes ?? '', dueTime: defaults?.dueTime ?? '' }) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (halfTyped(e)) return setErr('A date, time or number is only half filled in.')
     if (!f.title.trim()) return setErr('Give the task a title.')
     if (f.repeat && f.repeatUntil && f.dueDate && f.repeatUntil < f.dueDate) return setErr('“Until” needs to be on or after the due date.')
     const repeat = f.dueDate ? f.repeat : undefined
     const data = { title: f.title.trim(), notes: f.notes.trim() || undefined, subjectId: f.subjectId, priority: f.priority, category: f.category, dueDate: f.dueDate || undefined, dueTime: f.dueDate && f.dueTime ? f.dueTime : undefined, estimateMinutes: f.estimateMinutes, repeat, repeatUntil: repeat ? f.repeatUntil : undefined, seriesId: repeat ? task?.seriesId ?? newSeries() : undefined }
     await save(async () => {
-    if (task) { await tasksService.update(task.id, data); toast('Task updated') }
+    if (task) { await tasksService.update(task.id, data, task); toast('Task updated') }
     else { await tasksService.create({ ...data, completed: false }); toast('Task added') }
     onClose()
     })
@@ -79,7 +83,7 @@ export function TaskForm({ open, onClose, task, defaults }: { open: boolean; onC
   return (
     <Modal open={open} onClose={onClose} title={task ? 'Edit task' : 'New task'} footer={<Footer onClose={onClose} label={task ? 'Save changes' : 'Add task'} onDelete={task ? () => { onClose(); void removeWithUndo(task.title, () => tasksService.remove(task.id)) } : undefined}
       extra={task?.repeat && !task.completed ? <Button type="button" variant="ghost" onClick={() => { onClose(); void tasksService.skip(task).then(undo => toast(`Skipped “${task.title}” this time`, { label: 'Undo', run: () => { void undo() } })) }}>Skip this time</Button> : undefined} />}>
-      <form id="entity-form" onSubmit={submit} className="space-y-4">
+      <form id="entity-form" noValidate onSubmit={submit} className="space-y-4">
         <Field label="Title" htmlFor="t-title"><input id="t-title" data-autofocus className="field" value={f.title} onChange={e => setF(prev => ({ ...prev, title: e.target.value }))} placeholder="e.g. Problem set 8" maxLength={200} /></Field>
         <div className={grid2}>
           <Field label="Subject" htmlFor="f-subject"><SubjectSelect value={f.subjectId} onChange={v => setF(prev => ({ ...prev, subjectId: v }))} /></Field>
@@ -112,19 +116,20 @@ export function EventForm({ open, onClose, event, defaults }: { open: boolean; o
   useEffect(() => { if (open) { setErr(undefined); setF(event ? { title: event.title, type: event.type, date: event.date, allDay: event.allDay, start: event.start ?? '09:00', end: event.end ?? '10:00', subjectId: event.subjectId, location: event.location ?? '', notes: event.notes ?? '' } : { ...blank, ...defaults, location: defaults?.location ?? '', notes: defaults?.notes ?? '', start: defaults?.start ?? '09:00', end: defaults?.end ?? '10:00' }) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (halfTyped(e)) return setErr('A date, time or number is only half filled in.')
     if (!f.title.trim()) return setErr('Give the event a title.')
     if (!f.date) return setErr('Choose a date.')
     if (!f.allDay && (!f.start || !f.end)) return setErr('Choose a start and an end time, or tick “All day”.')
     if (!f.allDay && toMinutes(f.end) <= toMinutes(f.start)) return setErr('The end time needs to be after the start time.')
     const data = { title: f.title.trim(), type: f.type, date: f.date, allDay: f.allDay, start: f.allDay ? undefined : f.start, end: f.allDay ? undefined : f.end, subjectId: f.subjectId, location: f.location.trim() || undefined, notes: f.notes.trim() || undefined }
     await save(async () => {
-    if (event) { await eventsService.update(event.id, data); toast('Event updated') } else { await eventsService.create(data); toast('Event added') }
+    if (event) { await eventsService.update(event.id, data, event); toast('Event updated') } else { await eventsService.create(data); toast('Event added') }
     onClose()
     })
   }
   return (
     <Modal open={open} onClose={onClose} title={event ? 'Edit event' : 'New event'} footer={<Footer onClose={onClose} label={event ? 'Save changes' : 'Add event'} onDelete={event ? () => { onClose(); void removeWithUndo(event.title, () => eventsService.remove(event.id)) } : undefined} />}>
-      <form id="entity-form" onSubmit={submit} className="space-y-4">
+      <form id="entity-form" noValidate onSubmit={submit} className="space-y-4">
         <Field label="Title" htmlFor="e-title"><input id="e-title" data-autofocus className="field" value={f.title} onChange={e => setF(prev => ({ ...prev, title: e.target.value }))} placeholder="e.g. Chemistry midterm" maxLength={200} /></Field>
         <div className={grid2}>
           <Field label="Type" htmlFor="e-type"><select id="e-type" className="field" value={f.type} onChange={e => setF(prev => ({ ...prev, type: e.target.value as EventType }))}>{EVENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</select></Field>
@@ -155,18 +160,19 @@ export function SlotForm({ open, onClose, slot, defaults }: { open: boolean; onC
   const clash = !err && toMinutes(f.end) > toMinutes(f.start) ? slots.find(s => s.id !== slot?.id && s.weekday === f.weekday && toMinutes(s.start) < toMinutes(f.end) && toMinutes(f.start) < toMinutes(s.end)) : undefined
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (halfTyped(e)) return setErr('A date, time or number is only half filled in.')
     if (!f.title.trim()) return setErr('Give the slot a title.')
     if (!f.start || !f.end) return setErr('Choose a start and an end time.')
     if (toMinutes(f.end) <= toMinutes(f.start)) return setErr('The end time needs to be after the start time.')
     const data = { ...f, title: f.title.trim(), location: f.location.trim() || undefined }
     await save(async () => {
-    if (slot) { await timetableService.update(slot.id, data); toast('Timetable updated') } else { await timetableService.create(data); toast('Added to timetable') }
+    if (slot) { await timetableService.update(slot.id, data, slot); toast('Timetable updated') } else { await timetableService.create(data); toast('Added to timetable') }
     onClose()
     })
   }
   return (
     <Modal open={open} onClose={onClose} title={slot ? 'Edit time slot' : 'New time slot'} description="Repeats every week" footer={<Footer onClose={onClose} label={slot ? 'Save changes' : 'Add slot'} onDelete={slot ? () => { onClose(); void removeWithUndo(slot.title, () => timetableService.remove(slot.id)) } : undefined} />}>
-      <form id="entity-form" onSubmit={submit} className="space-y-4">
+      <form id="entity-form" noValidate onSubmit={submit} className="space-y-4">
         <Field label="Title" htmlFor="s-title"><input id="s-title" data-autofocus className="field" value={f.title} onChange={e => setF(prev => ({ ...prev, title: e.target.value }))} placeholder="e.g. Physics lecture" maxLength={120} /></Field>
         <div className={grid2}>
           <Field label="Subject" htmlFor="f-subject"><SubjectSelect value={f.subjectId} onChange={v => setF(prev => ({ ...prev, subjectId: v }))} /></Field>
@@ -190,27 +196,28 @@ export function SessionForm({ open, onClose, session, defaults }: { open: boolea
   useEffect(() => { if (open) { setErr(undefined); setF(session ? { title: session.title, subjectId: session.subjectId, date: session.date, start: session.start ?? '', plannedMinutes: session.plannedMinutes, minutesDone: Math.round(session.actualSeconds / 60), notes: session.notes ?? '' } : { ...blank, ...defaults, start: defaults?.start ?? '', notes: defaults?.notes ?? '', minutesDone: 0 }) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (halfTyped(e)) return setErr('A date, time or number is only half filled in.')
     if (!f.title.trim()) return setErr('Give the session a title.')
     if (!f.date) return setErr('Choose a date.')
     if (!(f.plannedMinutes >= 1 && f.plannedMinutes <= 1440)) return setErr('Planned length must be between 1 minute and 24 hours.')
-    if (!(f.minutesDone >= 0 && f.minutesDone <= 1440)) return setErr('Minutes studied must be between 0 and 1440.')
+    if (!(f.minutesDone >= 0 && f.minutesDone <= 10_080)) return setErr('Minutes studied must be between 0 and 10,080 (a week).')
     const data = { title: f.title.trim(), subjectId: f.subjectId, date: f.date, start: f.start || undefined, plannedMinutes: Math.round(f.plannedMinutes), notes: f.notes.trim() || undefined }
     await save(async () => {
-    if (session) { await sessionsService.update(session.id, { ...data, ...(Math.round(f.minutesDone) !== Math.round(session.actualSeconds / 60) ? { actualSeconds: Math.max(0, Math.round(f.minutesDone)) * 60 } : {}) }); toast('Session updated') }
+    if (session) { await sessionsService.update(session.id, { ...data, ...(Math.round(f.minutesDone) !== Math.round(session.actualSeconds / 60) ? { actualSeconds: Math.max(0, Math.round(f.minutesDone)) * 60 } : {}) }, session); toast('Session updated') }
     else { await sessionsService.create({ ...data, actualSeconds: 0, status: 'planned' }); toast('Session planned') }
     onClose()
     })
   }
   return (
     <Modal open={open} onClose={onClose} title={session ? 'Edit session' : 'Plan a study session'} footer={<Footer onClose={onClose} label={session ? 'Save changes' : 'Plan session'} onDelete={session ? () => { onClose(); void removeWithUndo(session.title, () => sessionsService.remove(session.id)) } : undefined} />}>
-      <form id="entity-form" onSubmit={submit} className="space-y-4">
+      <form id="entity-form" noValidate onSubmit={submit} className="space-y-4">
         <Field label="What will you work on?" htmlFor="ss-title"><input id="ss-title" data-autofocus className="field" value={f.title} onChange={e => setF(prev => ({ ...prev, title: e.target.value }))} placeholder="e.g. Past paper, timed" maxLength={120} /></Field>
         <div className={grid2}>
           <Field label="Subject" htmlFor="f-subject"><SubjectSelect value={f.subjectId} onChange={v => setF(prev => ({ ...prev, subjectId: v }))} /></Field>
           <Field label="Planned length (minutes)" htmlFor="ss-len"><input id="ss-len" type="number" min={5} max={480} step={5} className="field" value={f.plannedMinutes} onChange={e => setF(prev => ({ ...prev, plannedMinutes: Number(e.target.value) }))} /></Field>
           <Field label="Date" htmlFor="ss-date"><input id="ss-date" type="date" className="field" value={f.date} onChange={e => setF(prev => ({ ...prev, date: e.target.value }))} /></Field>
           <Field label="Start time (optional)" htmlFor="ss-start"><input id="ss-start" type="time" className="field" value={f.start} onChange={e => setF(prev => ({ ...prev, start: e.target.value }))} /></Field>
-          {session && <Field label="Minutes studied" htmlFor="ss-done"><input id="ss-done" type="number" min={0} max={720} className="field" value={f.minutesDone} onChange={e => setF(prev => ({ ...prev, minutesDone: Number(e.target.value) }))} /></Field>}
+          {session && <Field label="Minutes studied" htmlFor="ss-done"><input id="ss-done" type="number" min={0} className="field" value={f.minutesDone} onChange={e => setF(prev => ({ ...prev, minutesDone: Number(e.target.value) }))} /></Field>}
         </div>
         <div className="flex flex-wrap gap-2" aria-label="Quick lengths">{[25, 50, 75, 90].map(m => <button key={m} type="button" onClick={() => setF(prev => ({ ...prev, plannedMinutes: m }))} className={cx('h-8 px-3 rounded-full border text-[12.5px]', f.plannedMinutes === m ? 'border-accent bg-accent-soft text-accent' : 'border-line-strong text-ink-2')}>{m} min</button>)}</div>
         <FormError msg={err} />
@@ -228,17 +235,18 @@ export function SubjectForm({ open, onClose, subject }: { open: boolean; onClose
   useEffect(() => { if (open) { setErr(undefined); setF(subject ? { name: subject.name, code: subject.code ?? '', description: subject.description ?? '', color: subject.color, weeklyHours: subject.weeklyTargetMinutes / 60, importance: subject.importance ?? 2 } : blank) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (halfTyped(e)) return setErr('A date, time or number is only half filled in.')
     if (!f.name.trim()) return setErr('Give the subject a name.')
     if (subjects.some(s => s.id !== subject?.id && s.name.toLowerCase() === f.name.trim().toLowerCase())) return setErr('You already have a subject with that name.')
     const data = { name: f.name.trim(), code: f.code.trim() || undefined, description: f.description.trim() || undefined, color: f.color, weeklyTargetMinutes: Math.min(10_080, Math.max(0, Math.round(f.weeklyHours * 60))), importance: f.importance === 2 ? undefined : f.importance }
     await save(async () => {
-    if (subject) { await subjectsService.update(subject.id, data); toast('Subject updated') } else { await subjectsService.create(data); toast('Subject added') }
+    if (subject) { await subjectsService.update(subject.id, data, subject); toast('Subject updated') } else { await subjectsService.create(data); toast('Subject added') }
     onClose()
     })
   }
   return (
     <Modal open={open} onClose={onClose} title={subject ? 'Edit subject' : 'New subject'} footer={<Footer onClose={onClose} label={subject ? 'Save changes' : 'Add subject'} />}>
-      <form id="entity-form" onSubmit={submit} className="space-y-4">
+      <form id="entity-form" noValidate onSubmit={submit} className="space-y-4">
         <div className="grid grid-cols-[1fr_120px] gap-4">
           <Field label="Name" htmlFor="sub-name"><input id="sub-name" data-autofocus className="field" value={f.name} onChange={e => setF(prev => ({ ...prev, name: e.target.value }))} placeholder="e.g. Linear Algebra" maxLength={80} /></Field>
           <Field label="Code" htmlFor="sub-code"><input id="sub-code" className="field" value={f.code} onChange={e => setF(prev => ({ ...prev, code: e.target.value }))} placeholder="MATH 221" maxLength={20} /></Field>
@@ -266,19 +274,20 @@ export function GoalForm({ open, onClose, goal, defaults }: { open: boolean; onC
   useEffect(() => { if (open) { setErr(undefined); setF(goal ? { title: goal.title, period: goal.period, target: goal.target, progress: goal.progress, unit: goal.unit, dueDate: goal.dueDate, subjectId: goal.subjectId } : { ...blank, ...defaults }) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (halfTyped(e)) return setErr('A date, time or number is only half filled in.')
     if (!f.title.trim()) return setErr('Describe the goal.')
     if (!(f.target > 0 && f.target <= 1e9)) return setErr('The target must be more than 0.')
     const periodStart = !goal || goal.period === f.period ? goal?.periodStart : periodStartFor(f.period, today(), getSettings().weekStartsOn)
     const progress = Math.min(f.target, Math.max(0, f.progress)), completed = progress >= f.target
     const data = { title: f.title.trim(), period: f.period, target: f.target, progress, unit: f.unit.trim() || 'steps', dueDate: f.period === 'long-term' ? f.dueDate || undefined : undefined, periodStart: f.period === 'long-term' ? undefined : periodStart, subjectId: f.subjectId, completed, completedAt: completed ? (goal?.completedAt ?? new Date().toISOString()) : undefined }
     await save(async () => {
-    if (goal) { await goalsService.update(goal.id, data); toast('Goal updated') } else { await goalsService.create(data); toast('Goal added') }
+    if (goal) { await goalsService.update(goal.id, data, goal); toast('Goal updated') } else { await goalsService.create(data); toast('Goal added') }
     onClose()
     })
   }
   return (
     <Modal open={open} onClose={onClose} title={goal ? 'Edit goal' : 'New goal'} footer={<Footer onClose={onClose} label={goal ? 'Save changes' : 'Add goal'} onDelete={goal ? () => { onClose(); void removeWithUndo(goal.title, () => goalsService.remove(goal.id)) } : undefined} />}>
-      <form id="entity-form" onSubmit={submit} className="space-y-4">
+      <form id="entity-form" noValidate onSubmit={submit} className="space-y-4">
         <Field label="Goal" htmlFor="g-title"><input id="g-title" data-autofocus className="field" value={f.title} onChange={e => setF(prev => ({ ...prev, title: e.target.value }))} placeholder="e.g. Finish 4 past papers" maxLength={120} /></Field>
         <Field label="Timeframe">
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Timeframe">

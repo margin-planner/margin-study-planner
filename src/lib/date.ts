@@ -21,7 +21,6 @@ export const weekDays = (anchor: Date, weekStartsOn: 0 | 1 = 1) => {
   const s = startOfWeek(anchor, weekStartsOn)
   return Array.from({ length: 7 }, (_, i) => addDays(s, i))
 }
-export const sameDay = (a: Date, b: Date) => toDateStr(a) === toDateStr(b)
 export const daysBetween = (a: DateStr, b: DateStr) => Math.round((fromDateStr(b).getTime() - fromDateStr(a).getTime()) / 86400000)
 
 export const toMinutes = (t: TimeStr) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }

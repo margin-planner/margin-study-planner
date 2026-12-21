@@ -20,14 +20,14 @@ function collectionService<K extends CollectionName>(name: K) {
   return {
     list: () => store.get(name) as T[],
     async create(draft: Draft<T>, id?: ID) { const item = await repo.create(draft, id); await sync(); return item },
-    async update(id: ID, patch: Partial<Omit<T, 'id' | 'createdAt'>>) { const item = await repo.update(id, patch); await sync(); return item },
+    async update(id: ID, patch: Partial<Omit<T, 'id' | 'createdAt'>>, seen?: T) { const item = await repo.update(id, patch, seen); await sync(); return item },
     /** Deletes and returns an undo function. */
     async remove(id: ID) {
       const item = (store.get(name) as T[]).find(x => x.id === id)
       await repo.remove(id); await sync()
-      return async () => { if (item) { await repo.restore(item); await sync() } }
+      return async () => { if (item) { await repo.restore([item]); await sync() } }
     },
-    async restoreAll(items: T[]) { for (const x of items) await repo.restore(x); await sync() },
+    async restoreAll(items: T[]) { await repo.restore(items); await sync() },
     async removeWhere(pred: (x: T) => boolean) { const n = await repo.removeWhere(pred); await sync(); return n },
     async seed(items: T[]) { const n = await repo.seed(items); await sync(); return n },
   }
@@ -127,7 +127,7 @@ export async function deleteSubject(id: ID) {
   const linked = ['tasks', 'timetable', 'events', 'sessions', 'goals'] as const
   const was = new Map(linked.map(name => [name, (store.get(name) as Array<BaseEntity & { subjectId?: ID }>).filter(x => x.subjectId === id).map(x => x.id)]))
   const detach = async (name: (typeof linked)[number]) => {
-    for (const itemId of was.get(name)!) await repositories[name].update(itemId, { subjectId: undefined } as never)
+    if (was.get(name)!.length) await repositories[name].updateAll(was.get(name)!, { subjectId: undefined } as never)
     await store.refresh(name)
   }
   await Promise.all(linked.map(detach))
@@ -135,7 +135,7 @@ export async function deleteSubject(id: ID) {
   return async () => {
     await undoSubject()
     await Promise.all(linked.map(async name => {
-      for (const itemId of was.get(name)!) await repositories[name].update(itemId, { subjectId: id } as never).catch(() => undefined)
+      if (was.get(name)!.length) await repositories[name].updateAll(was.get(name)!, { subjectId: id } as never)
       await store.refresh(name)
     }))
   }

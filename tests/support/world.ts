@@ -62,6 +62,10 @@ export function device(account: Account, opts: { fault?: Fault; kv?: Map<string,
       if (c === 'subjects') for (const n of NAMES) for (const [k, x] of t[n]) if (x.subjectId === id) { const { subjectId: _, ...rest } = x; t[n].set(k, { ...rest, updatedAt: account.version() } as Rec) }
       return true
     }),
+    many: (c, items, patch) => net('many', c, () => {
+      const still = items.filter(x => t[c].get(x.id)?.updatedAt === x.version)
+      return still.map(x => { if (!patch) { t[c].delete(x.id); return { id: x.id } as Rec } const n = Object.fromEntries(Object.entries({ ...t[c].get(x.id)!, ...patch }).filter(([, v]) => v !== undefined)) as Rec; n.updatedAt = account.version(); t[c].set(x.id, n); return n })
+    }),
     loadSettings: () => net('list', 'settings', () => ({ settings: account.settings, changedAt: account.settingsAt })),
     saveSettings: p => net('update', 'settings', () => { account.settings = { ...account.settings, ...p }; account.settingsMark++; account.settingsAt = account.version() }),
     loadTimer: () => net('list', 'timer', () => account.timer),

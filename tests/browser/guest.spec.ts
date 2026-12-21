@@ -68,6 +68,19 @@ test('a stray click or Escape does not throw away what was typed', async ({ page
   await page.getByRole('button', { name: 'New task' }).first().click(); await d.getByLabel('Title').fill('A long thought'); await page.mouse.click(5, 5); await expect(d.getByText('Discard what you typed?')).toBeVisible(); await d.getByRole('button', { name: 'Keep editing' }).click(); await expect(d.getByLabel('Title')).toHaveValue('A long thought')
   await page.keyboard.press('Escape'); await d.getByRole('button', { name: 'Discard' }).click(); await expect(d).toHaveCount(0); await page.getByRole('button', { name: 'New task' }).first().click(); await expect(d.getByLabel('Title')).toHaveValue(''); await d.getByLabel('Title').fill('x'); await d.getByRole('button', { name: 'Cancel' }).click(); await expect(d).toHaveCount(0)
 })
+test('dialogs on top of each other: Escape closes one, and the page scrolls again when all are closed', async ({ page }) => {
+  await visit(page, 'subjects', { sample: true }); const card = page.getByRole('button', { name: /Calculus II/ }).first(), dialogs = page.getByRole('dialog'); await card.click()
+  await page.getByRole('button', { name: 'Edit subject' }).click(); await expect(dialogs).toHaveCount(2); await expect(page.getByLabel('Name', { exact: true })).toBeFocused(); await page.keyboard.press('Escape'); await expect(dialogs).toHaveCount(1); await expect(page.getByRole('button', { name: 'Edit subject' })).toBeVisible()
+  await dialogs.getByRole('checkbox').first().click(); await page.keyboard.press('Escape'); await expect(dialogs).toHaveCount(0)   // ticking a task off is not "typing"
+  await card.click(); await page.getByRole('button', { name: 'Delete subject' }).click(); await dialogs.last().getByRole('button', { name: 'Delete subject' }).click(); await expect(dialogs).toHaveCount(0); expect(await page.evaluate(() => document.body.style.overflow)).toBe('')
+})
+test('forms: unusual but valid numbers can be saved, half a date is not lost silently, a chosen priority is not thrown away', async ({ page }) => {
+  await page.addInitScript(() => { if (location.protocol !== 'about:' && !localStorage.getItem('margin:v1:sessions')) localStorage.setItem('margin:v1:sessions', JSON.stringify({ v: 1, savedAt: '', data: [{ id: crypto.randomUUID(), title: 'odd one', date: '2026-01-05', plannedMinutes: 37, actualSeconds: 100_000, status: 'completed', completedAt: '2026-01-05T10:00:00.000Z', origin: 'user', createdAt: '2026-01-05T10:00:00.000Z', updatedAt: '2026-01-05T10:00:00.000Z' }] })) })
+  await visit(page, 'sessions'); await page.getByRole('button', { name: 'odd one' }).click(); await page.getByLabel('What will you work on?').fill('renamed'); await page.getByRole('button', { name: 'Save changes' }).click(); await expect(page.getByRole('button', { name: 'renamed' })).toBeVisible(); expect((await stored(page, 'sessions'))[0]).toMatchObject({ plannedMinutes: 37, actualSeconds: 100_000 })
+  await go(page, 'tasks'); await page.getByRole('button', { name: 'New task' }).first().click(); await page.getByRole('radio', { name: 'urgent' }).click(); await page.keyboard.press('Escape'); await expect(page.getByText('Discard what you typed?')).toBeVisible(); await page.getByRole('button', { name: 'Keep editing' }).click()
+  await page.getByLabel('Title').fill('dated'); const due = page.getByLabel('Due date'); await due.fill(''); await due.focus(); await page.keyboard.type('12')   // only the first part
+  if (await due.evaluate(e => (e as HTMLInputElement).validity.badInput)) { await page.getByRole('button', { name: 'Add task' }).click(); await expect(page.getByRole('alert')).toContainText('only half filled in') }
+})
 test('someone quicker than an opening dialog keeps their field: the text for Notes never lands in the title', async ({ page }) => {
   await visit(page, 'tasks'); await quickAdd(page, 'essay')
   expect(await page.evaluate(async () => {

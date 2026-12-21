@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Account, defaults, device, rec, type Fault } from '../support/world'
 import { accountRepositories } from '../../src/services/repository'
+import { micros } from '../../src/sync/remote'
 
 const down: Fault = () => 'before', up: Fault = () => null
 
@@ -175,6 +176,12 @@ it('undoing a deletion brings back the same record, sent or not', async () => {
   a.engine.remove('tasks', [x.id]); await a.engine.flush(); expect(acc.tables.tasks.size).toBe(0)
   a.engine.put('tasks', [copy]); await a.engine.flush(); expect(acc.tables.tasks.get(x.id)!.title).toBe('x')
 })
+it('undoing while the deletion is on its way brings the record back in the account too', async () => {
+  const acc = new Account(), a = device(acc), t = a.add('tasks', { title: 'precious' }); await a.engine.start(); const was = a.engine.item('tasks', t.id)!
+  a.net.fault = op => { if (op === 'remove') a.engine.put('tasks', [was]); return null }; a.engine.remove('tasks', [t.id]); await a.engine.flush(); a.net.fault = up; await a.engine.flush(); await a.engine.refresh()
+  expect(acc.tables.tasks.get(t.id)?.title).toBe('precious'); expect(a.engine.list('tasks')).toHaveLength(1); expect(a.engine.overview().pending).toBe(0)
+})
+
 it('a stopped engine writes nothing (after signing out)', async () => {
   const acc = new Account(), a = device(acc); await a.engine.start(); a.engine.stop(); a.add('tasks', { title: 'x' }); await a.engine.flush()
   expect(a.engine.list('tasks')).toEqual([]); expect(acc.tables.tasks.size).toBe(0)
@@ -247,4 +254,43 @@ it('one record the account refuses is found among hundreds without sending them 
   const bad = a.engine.list('tasks')[123].id; let sending: string[] = []
   a.onInsert = ids => { sending = ids }; insert.fault = op => op === 'insert' && sending.includes(bad) ? { status: 400, code: '23514' } : null
   await a.engine.start(); expect(acc.tables.tasks.size).toBe(399); expect(a.engine.overview()).toMatchObject({ status: 'problem', pending: 1 }); expect(a.calls.filter(c => c.startsWith('insert')).length).toBeLessThan(25)
+})
+
+describe('a form that was open while another device changed the record', () => {
+  const start = async () => { const acc = new Account(), a = device(acc), b = device(acc); const t = a.add('tasks', { title: 'essay', notes: '', priority: 'low' }); await a.engine.start(); await b.engine.start(); const seen = structuredClone(a.engine.item('tasks', t.id)!); return { acc, a, b, id: t.id, seen } }
+  it('keeps what the other device wrote in another field', async () => {
+    const { acc, a, b, id, seen } = await start(); b.edit('tasks', id, { notes: 'from B' }); await b.engine.flush(); await a.engine.refresh()
+    a.engine.amend('tasks', seen, { ...seen, title: 'essay', notes: '', priority: 'urgent' }); await a.engine.flush()
+    expect(acc.tables.tasks.get(id)).toMatchObject({ notes: 'from B', priority: 'urgent' }); expect(a.notices).toEqual([])
+  })
+  it('asks when both changed the same field', async () => {
+    const { acc, a, b, id, seen } = await start(); b.edit('tasks', id, { notes: 'from B' }); await b.engine.flush(); await a.engine.refresh()
+    a.engine.amend('tasks', seen, { ...seen, notes: 'from A' }); await a.engine.flush(); expect(acc.tables.tasks.get(id)!.notes).toBe('from B'); const [q] = a.engine.overview().conflicts; expect(q).toMatchObject({ id, fields: ['notes'] })
+    a.engine.resolve(q.key, 'mine'); await a.engine.flush(); expect(acc.tables.tasks.get(id)!.notes).toBe('from A')
+  })
+})
+
+describe('many records with the same change go together', () => {
+  const many = async (n = 250) => { const acc = new Account(), a = device(acc); const ids = Array.from({ length: n }, (_, i) => a.add('tasks', { title: `t${i}`, completed: true }).id); await a.engine.start(); a.calls.length = 0; return { acc, a, ids } }
+  it('clearing a long list takes a few requests, and leaves alone what another device changed', async () => {
+    const { acc, a, ids } = await many(), b = device(acc); await b.engine.start(); b.edit('tasks', ids[7], { title: 'still needed' }); await b.engine.flush()
+    a.engine.remove('tasks', ids); await a.engine.flush()
+    expect([...acc.tables.tasks.values()].map(t => t.title)).toEqual(['still needed']); expect(a.engine.list('tasks')).toHaveLength(1); expect(a.notices).toEqual([{ type: 'kept', title: 'still needed' }]); expect(a.engine.overview().pending).toBe(0); expect(a.calls.length).toBeLessThan(12)
+  })
+  it('a lost answer, an undo in the middle and an edit in the middle lose nothing', async () => {
+    const { acc, a, ids } = await many(120); let first = true; a.net.fault = op => op === 'many' && first ? (first = false, 'after') : null
+    a.engine.remove('tasks', ids); await a.engine.flush(); expect(a.engine.overview().status).toBe('offline'); await a.engine.flush(); expect(acc.tables.tasks.size).toBe(0); expect(a.engine.overview().pending).toBe(0)
+    const x = await many(20), was = x.a.engine.list('tasks'); x.a.net.fault = op => { if (op === 'many' && x.a.engine.list('tasks').length === 0) x.a.engine.put('tasks', was); return null }
+    x.a.engine.remove('tasks', x.ids); await x.a.engine.flush(); expect(x.acc.tables.tasks.size).toBe(20); expect(x.a.engine.overview().pending).toBe(0)
+    const y = await many(20); y.a.net.fault = op => { if (op === 'many' && y.a.engine.item('tasks', y.ids[3])!.title === 't3') y.a.edit('tasks', y.ids[3], { title: 'renamed meanwhile' }); return null }
+    y.a.engine.put('tasks', y.a.engine.list('tasks').map(t => ({ ...t, priority: 'high' }))); await y.a.engine.flush(); expect(y.acc.tables.tasks.get(y.ids[3])).toMatchObject({ title: 'renamed meanwhile', priority: 'high' }); expect([...y.acc.tables.tasks.values()].every(t => t.priority === 'high')).toBe(true)
+  })
+  it('server times are compared to the millionth of a second', () => { const t = '2026-12-21T10:00:00'; expect(micros(`${t}.62+00:00`)).toBeLessThan(micros(`${t}.620001+00:00`)); expect(micros(`${t}.5+00:00`)).toBeGreaterThan(micros(`${t}.499999+00:00`)); expect(micros(`${t}+00:00`)).toBe(micros('2026-12-21T15:30:00+05:30')) })
+})
+
+it('settings the account refuses are set back and mentioned once, instead of "Offline" for ever', async () => {
+  const acc = new Account(), a = device(acc); await a.engine.start(); a.net.fault = (op, c) => op === 'update' && c === 'settings' ? { status: 400, code: '23514' } : null
+  a.engine.setSettings({ ...a.engine.settings(), dayStartHour: 20, dayEndHour: 12 }); await a.engine.flush(); await a.engine.flush()
+  expect(a.engine.overview()).toMatchObject({ status: 'saved', pending: 0 }); expect(a.engine.settings()).toMatchObject({ dayStartHour: 7, dayEndHour: 22 }); expect(a.notices).toEqual([{ type: 'refused', title: 'dayStartHour' }])
+  a.net.fault = () => 'before'; a.engine.setSettings({ ...a.engine.settings(), theme: 'dark' }); await a.engine.flush(); expect(a.engine.overview().status).toBe('offline'); a.net.fault = up; await a.engine.flush(); expect(acc.settings.theme).toBe('dark')
 })

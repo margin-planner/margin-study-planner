@@ -23,7 +23,7 @@ One Playwright project after the other: at the same time they slow each other do
 tests run once, on a real Postgres (locally they also run in memory with `npm test`). No test was removed for this.
 
 ## By hand, with real accounts and devices
-For what a stand-in can't prove. After the migrations and email are set up; first on the Vercel preview with a test project (see the [runbook](PRODUCTION_DEPLOYMENT_RUNBOOK.md)), then live. Test accounts only. "Not tested" is a valid result, a guess isn't.
+For what a stand-in can't prove. After the migrations and email are set up; first on the Vercel preview with a test project (see the [runbook](DEPLOYMENT_CHECKLIST.md)), then live. Test accounts only. "Not tested" is a valid result, a guess isn't.
 
 | # | Check | Expected | Date, device, result |
 |---|---|---|---|
