@@ -20,10 +20,20 @@ export function Hero({ motionOK }: { motionOK: boolean }) {
   const progress = useRef(0)
   const pointer = useRef<{ x: number; y: number; active?: boolean }>({ x: 0, y: 0, active: false })
   const press = useRef({ down: false, t: 0 })
-  const [webgl] = useState(supportsWebGL)
+  const [webgl] = useState(() => matchMedia('(min-width: 768px)').matches && supportsWebGL())
   const lite = useMediaQuery('(max-width: 767px)')
   const [sceneReady, setSceneReady] = useState(false)
-  const use3D = webgl && motionOK
+  const [calm, setCalm] = useState(false)
+  // The 3D scene is decoration (900 kB): phones, data-saver and weak devices keep the drawn desk, others get it once the page is idle.
+  const able = !lite && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData && (navigator.hardwareConcurrency ?? 4) >= 4
+  const use3D = able && calm && webgl && motionOK
+  useEffect(() => {
+    if (!able || !motionOK) return
+    let idle = 0
+    const wait = () => { idle = window.setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(() => setCalm(true), { timeout: 2000 }) : setCalm(true)), 600) }
+    if (document.readyState === 'complete') wait(); else addEventListener('load', wait, { once: true })
+    return () => { clearTimeout(idle); removeEventListener('load', wait) }
+  }, [able, motionOK])
 
   useEffect(() => {
     const move = (e: PointerEvent) => { pointer.current.x = (e.clientX / innerWidth) * 2 - 1; pointer.current.y = -((e.clientY / innerHeight) * 2 - 1); pointer.current.active = true }
@@ -96,13 +106,13 @@ export function Hero({ motionOK }: { motionOK: boolean }) {
               {!sceneReady && <div className={FALLBACK_BOX}><HeroFallback still /></div>}
               <Suspense fallback={null}><HeroScene progress={progress} pointer={pointer} press={press} lite={lite} onReady={() => setSceneReady(true)} /></Suspense>
             </>
-          ) : <div className={FALLBACK_BOX}><HeroFallback still={!motionOK} /></div>}
+          ) : <div className={FALLBACK_BOX}><HeroFallback still={!motionOK || lite} /></div>}
         </div>
         {/* soft paper fade along the bottom so the big headline always reads cleanly over the blobs */}
         <div aria-hidden className="absolute inset-x-0 bottom-0 h-[46%] pointer-events-none" style={{ background: 'linear-gradient(to top, var(--bg) 0%, color-mix(in srgb, var(--bg) 85%, transparent) 38%, color-mix(in srgb, var(--bg) 0%, transparent) 100%)' }} />
 
         {/* top-left badge */}
-        <div className="h-fade absolute left-5 sm:left-8 lg:left-[max(2rem,calc((100vw-1440px)/2+2rem))] top-20 z-10 inline-flex items-center gap-2 h-8 pl-1.5 pr-3.5 rounded-full border border-line bg-surface/70 text-[13px] text-ink-2">
+        <div className="h-fade absolute left-5 sm:left-8 lg:left-[max(2rem,calc((100vw-1440px)/2+2rem))] top-20 z-10 hidden sm:inline-flex items-center gap-2 h-8 pl-1.5 pr-3.5 rounded-full border border-line bg-surface/70 text-[13px] text-ink-2">
           <span className="h-5 px-2 rounded-full bg-accent-soft text-accent text-[11.5px] font-semibold grid place-items-center">Margin</span>The calm study planner
         </div>
 

@@ -58,6 +58,9 @@ export const relativeDay = (s: DateStr) => {
   return formatDate(s, { day: 'numeric', month: 'short' })
 }
 
+/** The same, inside a sentence: "due tomorrow", but "due Monday" and "due Apr 20". */
+export const relativeDayInline = (s: DateStr) => relativeDay(s).replace(/^(Today|Tomorrow|Yesterday)$/, w => w.toLowerCase())
+
 export const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening' }
 
 export const monthMatrix = (anchor: Date, weekStartsOn: 0 | 1 = 1) => {

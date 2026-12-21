@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState, type FormEvent } from 'react'
+import { useDeferredValue, useMemo, useRef, useState, type FormEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowDownUp, CircleCheck, ListFilter, Plus, Search, X } from 'lucide-react'
 import { useCollection } from '../../state/store'
@@ -61,14 +61,16 @@ export default function Tasks() {
   }, [filtered, sort, t, status])
 
   const activeFilters = [subject, priority, category].filter(Boolean).length
+  const adding = useRef(false)
   const quickAdd = async (e: FormEvent) => {
-    e.preventDefault(); const title = quick.trim(); if (!title) return
-    await tasksService.create({ title, priority: 'medium', category: 'assignment', completed: false, dueDate: t }); setQuick(''); toast('Task added for today')
+    e.preventDefault(); const title = quick.trim(); if (!title || adding.current) return
+    adding.current = true; setQuick('')
+    try { await tasksService.create({ title, priority: 'medium', category: 'assignment', completed: false, dueDate: t }); toast('Task added for today') } finally { adding.current = false }
   }
   const clearCompleted = async () => {
-    const done = tasks.filter(x => x.completed)
-    const undos = await Promise.all(done.map(x => tasksService.remove(x.id)))
-    toast(`Cleared ${done.length} completed task${done.length === 1 ? '' : 's'}`, { label: 'Undo', run: () => { void Promise.all(undos.map(u => u())) } })
+    const done = tasks.filter(x => x.completed), ids = new Set(done.map(x => x.id))
+    await tasksService.removeWhere(x => ids.has(x.id))
+    toast(`Cleared ${done.length} completed task${done.length === 1 ? '' : 's'}`, { label: 'Undo', run: () => { void tasksService.restoreAll(done) } })
   }
 
   return (
@@ -77,7 +79,7 @@ export default function Tasks() {
 
       <Card className="p-3 sm:p-4 mb-4">
         <form onSubmit={quickAdd} className="flex items-center gap-2 mb-3">
-          <div className="relative flex-1"><Plus size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint" /><input className="field pl-9" value={quick} onChange={e => setQuick(e.target.value)} placeholder="Quick add a task for today, press Enter" aria-label="Quick add task" maxLength={140} /></div>
+          <div className="relative flex-1"><Plus size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint" /><input className="field pl-9" value={quick} onChange={e => setQuick(e.target.value)} placeholder="Quick add a task for today, press Enter" aria-label="Quick add task" maxLength={200} /></div>
         </form>
         <div className="flex flex-wrap items-center gap-2">
           <Segmented label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'overdue', label: 'Overdue' }, { value: 'done', label: 'Done' }, { value: 'all', label: 'All' }]} />
@@ -114,7 +116,7 @@ export default function Tasks() {
             <ul><AnimatePresence initial={false}>{g.items.map(x => <TaskRow key={x.id} task={x} subject={sub(x.subjectId)} onOpen={task => setForm({ open: true, task })} />)}</AnimatePresence></ul>
           </section>
         ))}
-        {stats.done > 0 && (status === 'done' || status === 'all') && <div className="px-5 py-3 border-t border-line mt-2"><button className="text-[13px] text-muted hover:text-danger" onClick={() => void clearCompleted()}>Clear {stats.done} completed</button></div>}
+        {stats.done > 0 && (status === 'done' || status === 'all') && <div className="px-5 py-3 border-t border-line mt-2"><button className="min-h-6 text-[13px] text-muted hover:text-danger" onClick={() => void clearCompleted()}>Clear {stats.done} completed</button></div>}
       </Card>
 
       <TaskForm open={form.open} task={form.task} onClose={() => setForm({ open: false })} />

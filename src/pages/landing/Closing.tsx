@@ -9,7 +9,7 @@ import { Eyebrow, Split, gsap, useGsap } from './motion'
 /* ------------------------------------------------------------------ */
 const BENEFITS = [
   { icon: UserRoundX, title: 'No account needed.', body: 'Open it and start planning. Everything runs in your browser.' },
-  { icon: ShieldCheck, title: 'Private by default.', body: 'Your plans are saved on your device and nowhere else.' },
+  { icon: ShieldCheck, title: 'Private by default.', body: 'Your plans stay on your device unless you choose to sign in and sync.' },
   { icon: Moon, title: 'Light and dark.', body: 'Warm paper for the daytime, a deep midnight for late sessions.' },
   { icon: Timer, title: 'Calm by design.', body: 'Motion where it helps, stillness where you work. Reduced-motion settings are respected.' },
 ]

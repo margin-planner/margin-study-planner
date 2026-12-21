@@ -9,10 +9,18 @@ dist/
 .env
 .env.*
 !.env.example
+!.env.test
 
 # editor / OS noise
 .DS_Store
 Thumbs.db
 *.log
+
+# local only: assistant settings, personal notes, database copies
+.claude/
+/*.pdf
+*.dump
+margin-data*.sql
+backup*.sql
 .vscode/
 .idea/

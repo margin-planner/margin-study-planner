@@ -23,13 +23,14 @@ export function supportsWebGL() {
 
 /**
  * Split text into masked lines → words → characters for GSAP.
- * Screen readers get the plain text via aria-label; the pieces are aria-hidden.
+ * Screen readers get the plain text; the pieces are aria-hidden.
  * Wrap a word in *asterisks* to italicise it in the accent colour.
  */
 export function Split({ lines, className, lineClass, charClass = 'ch' }: { lines: string[]; className?: string; lineClass?: string; charClass?: string }) {
   const label = lines.join(' ').replace(/\*/g, '')
   return (
-    <span className={className} aria-label={label} role="text">
+    <span className={className}>
+      <span className="sr-only">{label}</span>
       {lines.map((line, li) => (
         <span key={li} aria-hidden className={cx('block overflow-hidden pb-[0.12em] -mb-[0.12em]', lineClass)} style={{ perspective: '600px' }}>
           {line.split(' ').map((word, wi, arr) => {
@@ -50,7 +51,8 @@ export function Split({ lines, className, lineClass, charClass = 'ch' }: { lines
 /** Words that light up one by one as you scroll (used for manifesto copy). */
 export function ScrubWords({ text, className }: { text: string; className?: string }) {
   return (
-    <p className={className} aria-label={text.replace(/\*/g, '')}>
+    <p className={className}>
+      <span className="sr-only">{text.replace(/\*/g, '')}</span>
       {text.split(' ').map((w, i) => {
         const em = w.startsWith('*'), clean = w.replace(/\*/g, '')
         return <span key={i} aria-hidden className={cx('sw inline-block mr-[0.24em]', em && 'italic font-display text-accent')} style={{ opacity: 0.14 }}>{clean}</span>

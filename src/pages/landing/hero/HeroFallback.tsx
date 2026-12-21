@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
  * CSS-3D version of the study desk. Shown while the WebGL scene loads, and on devices
  * without WebGL or with reduced motion. Same composition, so the swap is seamless.
  */
-const C = { calc: '#3445e8', bio: '#0f8f7e', chem: '#d0652a', hist: '#b8407a', lit: '#7458e8', phys: '#2b86c9' }
+const C = { calc: '#3445e8', bio: '#0b7264', chem: '#ab4a17', hist: '#b8407a', lit: '#7458e8', phys: '#2b86c9' }
 
 export function HeroFallback({ still = false }: { still?: boolean }) {
   const stage = useRef<HTMLDivElement>(null)
@@ -31,8 +31,8 @@ export function HeroFallback({ still = false }: { still?: boolean }) {
           <div key={s} className="absolute top-[10px] bottom-[10px] w-[206px] rounded-[10px] bg-[#fbf8f1] p-4" style={{ left: s ? 224 : 10, transform: 'translateZ(10px)' }}>
             {s === 0 ? (
               <>
-                <p className="text-[9px] tracking-wide text-[#8d867c]">MONDAY</p><p className="font-display text-[36px] leading-none text-[#1b1916]">14 <i className="text-[18px] text-accent">october</i></p>
-                {['Problem set 7', 'Lab report', 'Read ch. 12', 'Essay outline'].map((t, i) => <div key={t} className="flex items-center gap-2 mt-3 text-[11px] text-[#1b1916]"><span className="size-3 rounded-[3px] border border-black/30" style={{ background: i < 2 ? C.calc : 'transparent', borderColor: i < 2 ? C.calc : undefined }} /><span className={i < 2 ? 'line-through text-[#8d867c]' : ''}>{t}</span></div>)}
+                <p className="text-[9px] tracking-wide text-[#6b655d]">MONDAY</p><p className="font-display text-[36px] leading-none text-[#1b1916]">14 <i className="text-[18px] text-accent">october</i></p>
+                {['Problem set 7', 'Lab report', 'Read ch. 12', 'Essay outline'].map((t, i) => <div key={t} className="flex items-center gap-2 mt-3 text-[11px] text-[#1b1916]"><span className="size-3 rounded-[3px] border border-black/30" style={{ background: i < 2 ? C.calc : 'transparent', borderColor: i < 2 ? C.calc : undefined }} /><span className={i < 2 ? 'line-through text-[#6b655d]' : ''}>{t}</span></div>)}
               </>
             ) : (
               <div className="grid grid-cols-5 gap-1.5 h-full pt-5">

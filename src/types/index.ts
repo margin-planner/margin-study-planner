@@ -26,7 +26,10 @@ export interface Subject extends BaseEntity {
   color: string
   /** Weekly study target in minutes. */
   weeklyTargetMinutes: number
+  /** How much this subject matters when choosing what to do next. Missing = normal. */
+  importance?: Importance
 }
+export type Importance = 1 | 2 | 3
 
 export type Priority = 'low' | 'medium' | 'high' | 'urgent'
 export type TaskCategory = 'assignment' | 'reading' | 'revision' | 'project' | 'exam-prep' | 'admin'
@@ -41,6 +44,14 @@ export interface Task extends BaseEntity {
   dueTime?: TimeStr
   completed: boolean
   completedAt?: string
+  /** Rough size of the work, used by "What should I do now?". */
+  estimateMinutes?: number
+  /** Repeat rule, e.g. "day:1", "week:2:1,4" (see lib/recurrence.ts). */
+  repeat?: string
+  /** Last date the task may repeat on. */
+  repeatUntil?: DateStr
+  /** Shared by every occurrence of a repeating task. */
+  seriesId?: ID
 }
 
 export type SlotKind = 'class' | 'study' | 'lab' | 'tutorial'
@@ -88,6 +99,9 @@ export interface StudySession extends BaseEntity {
 
 export type GoalPeriod = 'daily' | 'weekly' | 'long-term'
 
+/** What a daily or weekly goal reached in an earlier period. */
+export interface GoalPeriodResult { start: DateStr; progress: number; target: number }
+
 export interface Goal extends BaseEntity {
   title: string
   period: GoalPeriod
@@ -98,6 +112,10 @@ export interface Goal extends BaseEntity {
   subjectId?: ID
   completed: boolean
   completedAt?: string
+  /** First day of the day/week that `progress` counts for (daily and weekly goals). */
+  periodStart?: DateStr
+  /** Earlier periods, newest last. */
+  history?: GoalPeriodResult[]
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system'

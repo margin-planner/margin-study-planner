@@ -29,7 +29,7 @@ export default function Subjects() {
     <div>
       <PageHeader title="Subjects" description={`${subjects.length} subject${subjects.length === 1 ? '' : 's'} this term`} actions={<Button icon={<Plus size={16} />} onClick={() => setForm({ open: true })}>New subject</Button>} />
       {subjects.length === 0 ? <Card><EmptyState icon={<BookOpen size={20} />} title="No subjects yet" body="Add the courses you're taking to organise tasks, timetable and study time." action={<Button onClick={() => setForm({ open: true })} icon={<Plus size={15} />}>New subject</Button>} /></Card> : (
-        <motion.ul variants={stagger(0.05)} initial="hidden" animate="show" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <motion.ul variants={stagger(0.05)} initial="hidden" animate="show" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {rows.map(({ s, p }) => (
             <motion.li key={s.id} variants={fadeUp} layout>
               <button onClick={() => setDetail(s.id)} className="card w-full h-full text-left p-5 group relative overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow] duration-300 ease-[var(--ease-out-expo)]">

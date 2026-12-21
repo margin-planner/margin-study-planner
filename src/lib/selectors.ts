@@ -59,6 +59,18 @@ export function subjectProgress(subject: Subject, tasks: Task[], sessions: Study
   return { tasks: own.length, done, taskRate: own.length ? done / own.length : 0, weekMinutes, totalMinutes, targetRate: subject.weeklyTargetMinutes ? Math.min(1, weekMinutes / subject.weeklyTargetMinutes) : 0 }
 }
 
+/** Average minutes per weekday (Monday first), counting only the given days, including days without study. */
+export function weekdayAverages(sessions: StudySession[], days: Date[]) {
+  const minutes = Array(7).fill(0) as number[], count = Array(7).fill(0) as number[]
+  for (const d of minutesByDay(sessions, days)) { const i = (fromDateStr(d.date).getDay() + 6) % 7; minutes[i] += d.minutes; count[i]++ }
+  return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, i) => ({ label, minutes: count[i] ? Math.round(minutes[i] / count[i]) : 0 }))
+}
+/** Axis marks for a chart of minutes: round steps, never two marks with the same label. */
+export function timeTicks(max: number) {
+  const step = [15, 30, 60, 120, 180, 240, 300, 600, 1200].find(s => max / s <= 5) ?? Math.ceil(max / 300) * 60
+  return Array.from({ length: Math.max(1, Math.ceil(max / step)) + 1 }, (_, i) => i * step)
+}
+
 /** Current streak: consecutive days (ending today or yesterday) with at least one study session. */
 export function studyStreak(sessions: StudySession[]) {
   const days = new Set(sessions.filter(s => s.actualSeconds > 0).map(s => s.date))

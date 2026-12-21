@@ -72,9 +72,9 @@ export const Ring = memo(function Ring({ value, size = 56, stroke = 6, color, ch
 export function Segmented<T extends string>({ value, onChange, options, size = 'md', className, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; size?: 'sm' | 'md'; className?: string; label: string }) {
   const id = useId()
   return (
-    <div role="tablist" aria-label={label} className={cx('inline-flex p-0.5 rounded-[11px] bg-surface-2 border border-line', className)}>
+    <div role="group" aria-label={label} className={cx('inline-flex max-w-full p-0.5 rounded-[11px] bg-surface-2 border border-line', className)}>
       {options.map(o => (
-        <button key={o.value} role="tab" aria-selected={value === o.value} onClick={() => onChange(o.value)}
+        <button key={o.value} aria-pressed={value === o.value} onClick={() => onChange(o.value)}
           className={cx('relative px-3 rounded-[9px] font-medium transition-colors', size === 'sm' ? 'h-7 text-[12.5px]' : 'h-8 text-[13px]', value === o.value ? 'text-ink' : 'text-muted hover:text-ink')}>
           {value === o.value && <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-[9px] bg-surface shadow-sm border border-line" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
           <span className="relative">{o.label}</span>
@@ -92,7 +92,7 @@ export function Card({ children, className, as: Tag = 'section', ...rest }: { ch
 export function CardHeader({ title, action, subtitle }: { title: ReactNode; action?: ReactNode; subtitle?: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3">
-      <div className="min-w-0"><h3 className="text-[14px] font-semibold tracking-[-0.01em]">{title}</h3>{subtitle && <p className="text-[12.5px] text-muted mt-0.5">{subtitle}</p>}</div>
+      <div className="min-w-0"><h2 className="text-[14px] font-semibold tracking-[-0.01em]">{title}</h2>{subtitle && <p className="text-[12.5px] text-muted mt-0.5">{subtitle}</p>}</div>
       {action}
     </div>
   )

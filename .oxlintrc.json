@@ -1,0 +1,29 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "react",
+    "jsx-a11y",
+    "import"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "react-hooks/exhaustive-deps": "off",
+    "react/rules-of-hooks": "error",
+    "import/no-cycle": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "react/set-state-in-effect": "off",
+    "react/static-components": "off",
+    "react/purity": "off",
+    "react/immutability": "off",
+    "react/no-did-update-set-state": "off",
+    "jsx-a11y/no-noninteractive-element-interactions": "off"
+  },
+  "ignorePatterns": [
+    "dist",
+    "legacy",
+    "node_modules"
+  ]
+}

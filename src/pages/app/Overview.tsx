@@ -12,7 +12,8 @@ import { formatDate, formatDuration, formatTime, greeting, nowMinutes, relativeD
 import { fadeUp, stagger } from '../../lib/motion'
 import { useNow } from '../../lib/hooks'
 import type { Task } from '../../types'
-import { sessionsService } from '../../services'
+import { startQuickSession } from '../../services'
+import { NowCard } from '../../components/NowCard'
 
 export default function Overview() {
   const settings = useSettings()
@@ -46,8 +47,8 @@ export default function Overview() {
 
   const dayProgress = (todayTasks.length ? todayDone / todayTasks.length : 0) * 0.5 + Math.min(1, studiedToday / settings.dailyStudyGoalMinutes) * 0.5
   const startFocus = async (sessionId?: string) => {
-    if (sessionId) timerActions.start(sessionId)
-    else { const s = await sessionsService.create({ title: 'Focus session', date: t, plannedMinutes: settings.defaultSessionMinutes, actualSeconds: 0, status: 'planned', start: `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}` }); timerActions.start(s.id) }
+    if (sessionId) timerActions.start(sessionId, sessions.find(x => x.id === sessionId)?.actualSeconds)
+    else await startQuickSession({ title: 'Focus session', plannedMinutes: settings.defaultSessionMinutes })
     navigate('sessions')
   }
 
@@ -61,9 +62,11 @@ export default function Overview() {
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" icon={<Plus size={16} />} onClick={() => setTaskForm({ open: true })}>Task</Button>
-          <Button icon={<Play size={15} />} onClick={() => timer ? navigate('sessions') : void startFocus()}>{timer ? 'Open timer' : 'Start focus'}</Button>
+          <Button variant="secondary" icon={<Play size={15} />} onClick={() => timer ? navigate('sessions') : void startFocus()}>{timer ? 'Open timer' : 'Start focus'}</Button>
         </div>
       </motion.header>
+
+      <motion.div variants={fadeUp}><NowCard onOpen={task => setTaskForm({ open: true, task })} /></motion.div>
 
       {/* Daily progress strip */}
       <motion.div variants={fadeUp}>
@@ -93,10 +96,10 @@ export default function Overview() {
                 {blocks.map(b => {
                   const s = sub(b.subjectId), past = toMinutes(b.end) <= nowM, live = toMinutes(b.start) <= nowM && nowM < toMinutes(b.end)
                   return (
-                    <li key={b.id} className={cx('relative flex gap-4 pl-1 py-2.5', past && 'opacity-55')}>
+                    <li key={b.id} className={cx('relative flex gap-4 pl-1 py-2.5')}>
                       <div className="w-[64px] flex-none text-right text-[12.5px] text-muted tabular pt-0.5">{formatTime(b.start, settings.timeFormat)}</div>
-                      <div className="relative flex-1 min-w-0 pl-4 border-l-2" style={{ borderColor: s?.color ?? 'var(--line-strong)' }}>
-                        <p className="text-[14px] font-medium truncate">{b.title}</p>
+                      <div className="relative flex-1 min-w-0 pl-4 border-l-2" style={{ borderColor: past ? 'var(--line-strong)' : s?.color ?? 'var(--line-strong)' }}>
+                        <p className={cx('text-[14px] font-medium truncate pr-12', past && 'text-muted')}>{b.title}</p>
                         <p className="text-[12.5px] text-muted">{formatTime(b.start, settings.timeFormat)}–{formatTime(b.end, settings.timeFormat)}{b.ref && 'location' in b.ref && b.ref.location ? ` · ${b.ref.location}` : ''}</p>
                         {live && <Badge tone="accent" className="absolute right-0 top-0">Now</Badge>}
                         {past && !live && <span className="absolute right-0 top-0.5 text-[11.5px] text-faint">Done</span>}

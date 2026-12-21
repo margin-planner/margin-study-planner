@@ -9,13 +9,14 @@ import { IconButton, cx } from '.'
 export function Modal({ open, onClose, title, description, children, footer, size = 'md' }: {
   open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg'
 }) {
-  const panel = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null), close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
   useEffect(() => {
     if (!open) return
     const prev = document.activeElement as HTMLElement | null
-    const t = setTimeout(() => { const el = panel.current?.querySelector<HTMLElement>('[data-autofocus], input, select, textarea, button'); el?.focus() }, 30)
+    const t = setTimeout(() => { const p = panel.current; (p?.querySelector<HTMLElement>('[data-autofocus]') ?? p?.querySelector<HTMLElement>('input, select, textarea') ?? p?.querySelector<HTMLElement>('button'))?.focus() }, 30)
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose() }
+      if (e.key === 'Escape') { e.stopPropagation(); close.current() }
       if (e.key === 'Tab' && panel.current) {
         const f = [...panel.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => !x.hasAttribute('disabled'))
         if (!f.length) return
@@ -27,7 +28,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
     document.addEventListener('keydown', onKey)
     const overflow = document.body.style.overflow; document.body.style.overflow = 'hidden'
     return () => { clearTimeout(t); document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; prev?.focus?.() }
-  }, [open, onClose])
+  }, [open])   // (not onClose: it changes on every render, and re-running this would steal the focus while typing)
 
   return createPortal(
     <AnimatePresence>

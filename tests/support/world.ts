@@ -1,0 +1,71 @@
+import type { ActiveTimer, CollectionName, Settings } from '../../src/types'
+import { createEngine, syncError, type Notice, type Remote } from '../../src/sync/engine'
+import type { Rec } from '../../src/sync/merge'
+
+/** A pretend account and any number of devices, with a connection that can be broken on purpose. */
+export const defaults: Settings = {
+  name: '', theme: 'light', motion: 'system', density: 'comfortable', weekStartsOn: 1, timeFormat: '12h', dayStartHour: 7, dayEndHour: 22,
+  dailyStudyGoalMinutes: 180, defaultSessionMinutes: 50, notifications: { deadlines: true, sessions: true, dailySummary: false, reminderLeadMinutes: 30 }, sampleDataLoaded: false,
+}
+const NAMES: CollectionName[] = ['subjects', 'timetable', 'tasks', 'events', 'sessions', 'goals']
+
+export class Account {
+  tables = Object.fromEntries(NAMES.map(n => [n, new Map<string, Rec>()])) as Record<CollectionName, Map<string, Rec>>
+  settings: Settings = { ...defaults }
+  timer: ActiveTimer | null = null
+  tick = 0
+  version() { return new Date(Date.UTC(2026, 0, 1) + ++this.tick).toISOString() }
+}
+export type Fault = (op: string, c: string) => null | 'before' | 'after' | { status: number; code?: string }
+
+export function device(account: Account, opts: { fault?: Fault; kv?: Map<string, string>; now?: () => number } = {}) {
+  const store = opts.kv ?? new Map<string, string>(), notices: Notice[] = [], calls: string[] = []
+  const state = { fault: opts.fault ?? (() => null) as Fault }
+  const net = async <T>(op: string, c: string, run: () => T): Promise<T> => {
+    calls.push(`${op} ${c}`)
+    await Promise.resolve()
+    const f = state.fault(op, c)
+    if (f === 'before') throw syncError(0, 'offline')
+    if (f && typeof f === 'object') throw syncError(f.status, 'refused', f.code)
+    const r = structuredClone(run())
+    await Promise.resolve()
+    if (f === 'after') throw syncError(0, 'answer lost')
+    return r
+  }
+  const t = account.tables
+  const remote: Remote = {
+    list: c => net('list', c, () => [...t[c].values()]),
+    get: (c, id) => net('get', c, () => t[c].get(id) ?? null),
+    insert: (c, items) => net('insert', c, () => {
+      for (const x of items.filter(i => !t[c].has(i.id))) {   // like ON CONFLICT DO NOTHING: existing ids aren't checked
+        if (c === 'subjects' && [...t.subjects.values()].some(s => s.id !== x.id && String(s.name).toLowerCase() === String(x.name).toLowerCase())) throw syncError(409, 'dup', '23505')
+        if (x.subjectId && !t.subjects.has(x.subjectId as string)) throw syncError(409, 'fk', '23503')
+      }
+      return items.filter(x => !t[c].has(x.id)).map(x => { const r = { ...structuredClone(x), updatedAt: account.version() }; t[c].set(x.id, r); return r })
+    }),
+    update: (c, id, v, patch) => net('update', c, () => {
+      const r = t[c].get(id)
+      if (!r || r.updatedAt !== v) return null
+      if (patch.subjectId && !t.subjects.has(patch.subjectId as string)) throw syncError(409, 'fk', '23503')
+      const n = Object.fromEntries(Object.entries({ ...r, ...patch }).filter(([, x]) => x !== undefined)) as Rec
+      n.updatedAt = account.version(); t[c].set(id, n); return n
+    }),
+    remove: (c, id, v) => net('remove', c, () => {
+      if (t[c].get(id)?.updatedAt !== v) return false
+      t[c].delete(id)
+      if (c === 'subjects') for (const n of NAMES) for (const [k, x] of t[n]) if (x.subjectId === id) { const { subjectId: _, ...rest } = x; t[n].set(k, { ...rest, updatedAt: account.version() } as Rec) }
+      return true
+    }),
+    loadSettings: () => net('list', 'settings', () => account.settings),
+    saveSettings: p => net('update', 'settings', () => { account.settings = { ...account.settings, ...p } }),
+    loadTimer: () => net('list', 'timer', () => account.timer),
+    saveTimer: x => net('update', 'timer', () => { account.timer = x }),
+  }
+  const engine = createEngine({
+    kv: { get: k => { const v = store.get(k); return v === undefined ? null : JSON.parse(v) }, set: (k, v) => { store.set(k, JSON.stringify(v)) }, remove: k => { store.delete(k) } },
+    remote, defaults, onChange() {}, onOverview() {}, onNotice: n => notices.push(n), exclusive: job => job(), later: () => 0, cancel() {}, now: opts.now ?? Date.now, random: () => 0.5,
+  })
+  return { engine, notices, calls, store, net: state, add: (c: CollectionName, r: Partial<Rec>) => { const x = rec(r); engine.put(c, [x]); return x }, edit: (c: CollectionName, id: string, p: Partial<Rec>) => engine.put(c, [{ ...engine.item(c, id)!, ...p }]) }
+}
+let n = 0
+export const rec = (r: Partial<Rec>): Rec => ({ id: `r${++n}`, origin: 'user', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', ...r })

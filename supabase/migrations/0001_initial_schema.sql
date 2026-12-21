@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Margin: initial database schema (Supabase / PostgreSQL 15+)
 -- ---------------------------------------------------------------------
--- STATUS: FOR REVIEW ONLY. This file has NOT been run.
+-- STATUS: APPLIED to the live project in December 2026. Do not edit; add a new file instead.
 --
 -- What it creates (9 tables, all in the "public" schema):
 --   profiles, user_settings, subjects, tasks, timetable_slots,

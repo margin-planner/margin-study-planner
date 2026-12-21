@@ -4,7 +4,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, P
 import { useCollection } from '../../state/store'
 import { useSettings } from '../../state/settings'
 import { Card, CardHeader, EmptyState, PageHeader, Segmented, Stat, SubjectDot } from '../../components/ui'
-import { completionTrend, lastNDays, minutesByDay, minutesBySubject, studyMinutes, studyStreak, taskStats } from '../../lib/selectors'
+import { completionTrend, lastNDays, minutesByDay, minutesBySubject, studyMinutes, studyStreak, taskStats, timeTicks, weekdayAverages } from '../../lib/selectors'
 import { addDays, formatDuration, fromDateStr, toDateStr } from '../../lib/date'
 import { fadeUp, stagger } from '../../lib/motion'
 
@@ -33,14 +33,9 @@ export default function Analytics() {
   const bySubject = useMemo(() => minutesBySubject(sessions, subjects, toDateStr(addDays(new Date(), -n + 1))), [sessions, subjects, n])
   const trend = useMemo(() => completionTrend(tasks, 6), [tasks])
   const ts = useMemo(() => taskStats(tasks), [tasks])
-  const productivity = useMemo(() => {
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-    const mins = Array(7).fill(0), count = Array(7).fill(0)
-    for (const s of sessions) if (s.actualSeconds) { const d = (fromDateStr(s.date).getDay() + 6) % 7; mins[d] += studyMinutes(s); count[d]++ }
-    const weeks = Math.max(1, Math.ceil(n / 7))
-    return days.map((label, i) => ({ label, minutes: Math.round(mins[i] / weeks) }))
-  }, [sessions, n])
+  const productivity = useMemo(() => weekdayAverages(sessions, lastNDays(n)), [sessions, n])
 
+  const hour = (v: number) => v % 60 ? `${Math.floor(v / 60) || ''}${v >= 60 ? 'h ' : ''}${v % 60}m` : `${v / 60}h`
   const total = daily.reduce((a, d) => a + d.minutes, 0)
   const activeDays = daily.filter(d => d.minutes > 0).length
   const best = daily.reduce((b, d) => d.minutes > b.minutes ? d : b, daily[0] ?? { minutes: 0, label: '—' })
@@ -66,12 +61,12 @@ export default function Analytics() {
       <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
         <motion.div variants={fadeUp}><Card>
           <CardHeader title="Daily study time" subtitle={`Dashed line is your ${formatDuration(settings.dailyStudyGoalMinutes)} daily goal`} />
-          <div className="h-[260px] px-2 pb-4" role="img" aria-label={`Bar chart of study minutes per day for the last ${n} days. Total ${formatDuration(total)}.`}>
+          <div className="h-[260px] lg:h-[344px] px-2 pb-4" role="img" aria-label={`Bar chart of study minutes per day for the last ${n} days. Total ${formatDuration(total)}.`}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={daily} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+              <BarChart data={daily} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke="var(--line)" />
                 <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={false} interval={n > 14 ? 4 : 1} />
-                <YAxis tick={axis} tickLine={false} axisLine={false} width={44} tickFormatter={v => `${Math.round(v / 60)}h`} />
+                <YAxis tick={axis} tickLine={false} axisLine={false} width={52} ticks={timeTicks(Math.max(settings.dailyStudyGoalMinutes, ...daily.map(d => d.minutes)))} domain={[0, (max: number) => timeTicks(max).at(-1)!]} tickFormatter={hour} />
                 <Tooltip cursor={{ fill: 'var(--accent-soft)' }} content={<ChartTip />} />
                 <Bar dataKey="minutes" radius={[6, 6, 0, 0]} maxBarSize={28} animationDuration={700}>
                   {daily.map(d => <Cell key={d.date} fill={d.minutes >= settings.dailyStudyGoalMinutes ? 'var(--accent)' : 'color-mix(in srgb, var(--accent) 45%, var(--surface-3))'} />)}
@@ -85,7 +80,7 @@ export default function Analytics() {
         <motion.div variants={fadeUp}><Card className="h-full">
           <CardHeader title="Time by subject" subtitle={`Last ${n} days`} />
           {bySubject.length === 0 ? <EmptyState title="No study logged" /> : (
-            <div className="px-5 pb-5 flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-5">
+            <div className="px-5 pb-5 flex flex-col sm:flex-row lg:flex-col items-center gap-5">
               <div className="size-[170px] flex-none relative">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart><Pie data={bySubject} dataKey="minutes" nameKey="name" innerRadius={52} outerRadius={80} paddingAngle={2} stroke="none" animationDuration={800}>{bySubject.map(s => <Cell key={s.id} fill={s.color} />)}</Pie><Tooltip content={<ChartTip />} /></PieChart>
@@ -93,7 +88,7 @@ export default function Analytics() {
                 <div className="absolute inset-0 grid place-items-center pointer-events-none text-center"><div><p className="text-[18px] font-semibold tabular">{formatDuration(subjTotal)}</p><p className="text-[11px] text-muted">total</p></div></div>
               </div>
               <ul className="flex-1 w-full space-y-2">
-                {bySubject.map(s => <li key={s.id} className="flex items-center gap-2 text-[13px]"><SubjectDot color={s.color} /><span className="flex-1 truncate">{s.name}</span><span className="tabular text-muted">{Math.round(s.minutes / Math.max(1, subjTotal) * 100)}%</span><span className="tabular font-medium w-14 text-right">{formatDuration(s.minutes)}</span></li>)}
+                {bySubject.map(s => <li key={s.id} className="flex items-center gap-2 text-[13px]"><SubjectDot color={s.color} /><span className="flex-1 min-w-0 break-words">{s.name}</span><span className="tabular text-muted">{Math.round(s.minutes / Math.max(1, subjTotal) * 100)}%</span><span className="tabular font-medium w-14 text-right">{formatDuration(s.minutes)}</span></li>)}
               </ul>
             </div>
           )}
@@ -103,11 +98,11 @@ export default function Analytics() {
           <CardHeader title="Weekly study time" subtitle="Last 8 weeks" />
           <div className="h-[230px] px-2 pb-4" role="img" aria-label={`Area chart of weekly study time over 8 weeks: ${weekly.map(w => `${w.label} ${formatDuration(w.minutes)}`).join(', ')}`}>
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={weekly} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+              <AreaChart data={weekly} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <defs><linearGradient id="wk" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent)" stopOpacity={0.28} /><stop offset="100%" stopColor="var(--accent)" stopOpacity={0} /></linearGradient></defs>
                 <CartesianGrid vertical={false} stroke="var(--line)" />
                 <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={false} />
-                <YAxis tick={axis} tickLine={false} axisLine={false} width={44} tickFormatter={v => `${Math.round(v / 60)}h`} />
+                <YAxis tick={axis} tickLine={false} axisLine={false} width={52} ticks={timeTicks(Math.max(...weekly.map(d => d.minutes)))} domain={[0, (max: number) => timeTicks(max).at(-1)!]} tickFormatter={hour} />
                 <Tooltip content={<ChartTip />} cursor={{ stroke: 'var(--line-strong)' }} />
                 <Area type="monotone" dataKey="minutes" stroke="var(--accent)" strokeWidth={2.2} fill="url(#wk)" animationDuration={900} activeDot={{ r: 5, strokeWidth: 2, stroke: 'var(--surface)' }} />
               </AreaChart>
@@ -119,10 +114,10 @@ export default function Analytics() {
           <CardHeader title="Task completion rate" subtitle="Share of tasks due each week that got done" />
           <div className="h-[230px] px-2 pb-4" role="img" aria-label={`Line chart of weekly task completion rate: ${trend.map(w => `${w.label} ${w.rate}%`).join(', ')}`}>
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={trend} margin={{ top: 8, right: 14, left: -14, bottom: 0 }}>
+              <LineChart data={trend} margin={{ top: 8, right: 14, left: 0, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke="var(--line)" />
                 <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={false} />
-                <YAxis tick={axis} tickLine={false} axisLine={false} width={40} domain={[0, 100]} tickFormatter={v => `${v}%`} />
+                <YAxis tick={axis} tickLine={false} axisLine={false} width={48} ticks={[0, 25, 50, 75, 100]} domain={[0, 100]} tickFormatter={v => `${v}%`} />
                 <Tooltip content={<ChartTip unit="%" />} cursor={{ stroke: 'var(--line-strong)' }} />
                 <Line type="monotone" dataKey="rate" stroke="var(--success)" strokeWidth={2.2} dot={{ r: 3, fill: 'var(--success)' }} activeDot={{ r: 5 }} animationDuration={900} />
               </LineChart>
@@ -132,13 +127,13 @@ export default function Analytics() {
       </div>
 
       <motion.div variants={fadeUp} className="mt-5"><Card>
-        <CardHeader title="Productivity by weekday" subtitle="Average study time per weekday" />
+        <CardHeader title="Productivity by weekday" subtitle={`Average per day, last ${n} days`} />
         <div className="h-[200px] px-2 pb-4" role="img" aria-label={`Average study minutes by weekday: ${productivity.map(p => `${p.label} ${p.minutes}`).join(', ')}`}>
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={productivity} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+            <BarChart data={productivity} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="var(--line)" />
               <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={false} />
-              <YAxis tick={axis} tickLine={false} axisLine={false} width={44} tickFormatter={v => `${v}m`} />
+              <YAxis tick={axis} tickLine={false} axisLine={false} width={52} ticks={timeTicks(Math.max(...productivity.map(d => d.minutes)))} domain={[0, (max: number) => timeTicks(max).at(-1)!]} tickFormatter={hour} />
               <Tooltip cursor={{ fill: 'var(--accent-soft)' }} content={<ChartTip />} />
               <Bar dataKey="minutes" radius={[6, 6, 0, 0]} maxBarSize={44} fill="var(--ink-2)" animationDuration={700} />
             </BarChart>

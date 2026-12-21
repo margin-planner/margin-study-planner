@@ -97,8 +97,8 @@ export default function Timetable() {
                   const isToday = d.ds === t, isPast = d.ds < t
                   return (
                     <div key={d.ds} className="relative border-l border-line" style={{ height: hours.length * HOUR }}>
-                      {hours.map(h => (
-                        <button key={h} onClick={() => addAt(d.date, h)} aria-label={`Add a slot on ${d.date.toLocaleDateString(undefined, { weekday: 'long' })} at ${formatTime(fromMinutes(h * 60))}`}
+                      {hours.filter(h => !d.blocks.some(b => Math.min((h + 1) * 60, toMinutes(b.end)) - Math.max(h * 60, toMinutes(b.start)) >= 34)).map(h => (   /* (an hour that is mostly taken has no room to press) */
+                        <button key={h} onClick={() => addAt(d.date, h)} aria-label={`Add a slot on ${d.date.toLocaleDateString(undefined, { weekday: 'long' })} at ${formatTime(fromMinutes(h * 60), settings.timeFormat)}`}
                           className="group absolute inset-x-0 border-t border-line/70 hover:bg-accent-soft/60 transition-colors" style={{ top: (h - startH) * HOUR, height: HOUR }}>
                           <Plus size={14} className="mx-auto text-accent opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" />
                         </button>
@@ -110,10 +110,10 @@ export default function Timetable() {
                         return (
                           <motion.button key={b.id} layout initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, ease }}
                             onClick={() => openBlock(b)}
-                            className={cx('absolute rounded-[9px] text-left px-2 py-1 overflow-hidden border transition-[box-shadow,opacity] hover:shadow-md focus-visible:shadow-md', done && 'opacity-55', d.clash.has(b.id) && 'ring-2 ring-warning/70')}
-                            style={{ top: top + 1, height: h, left: `calc(${(l.lane / l.lanes) * 100}% + 3px)`, width: `calc(${100 / l.lanes}% - 6px)`, background: `color-mix(in srgb, ${color} 13%, var(--surface))`, borderColor: `color-mix(in srgb, ${color} 35%, transparent)`, borderLeft: `3px solid ${color}` }}
-                            aria-label={`${b.title}, ${formatTime(b.start)} to ${formatTime(b.end)}${d.clash.has(b.id) ? ', overlaps another item' : ''}${done ? ', done' : ''}`}>
+                            className={cx('absolute rounded-[9px] text-left px-2 py-1 overflow-hidden border transition-[box-shadow,opacity] hover:shadow-md focus-visible:shadow-md', done && 'opacity-75', d.clash.has(b.id) && 'ring-2 ring-warning/70')}
+                            style={{ top: top + 1, height: h, left: `calc(${(l.lane / l.lanes) * 100}% + 3px)`, width: `calc(${100 / l.lanes}% - 6px)`, background: `color-mix(in srgb, ${color} 13%, var(--surface))`, borderColor: `color-mix(in srgb, ${color} 35%, transparent)`, borderLeft: `3px solid ${color}` }}>
                             <span className="flex items-center gap-1 text-[12.5px] font-semibold leading-tight text-ink truncate">{done && <Check size={12} className="flex-none" />}<span className="truncate">{b.title}</span></span>
+                            <span className="sr-only">{d.clash.has(b.id) ? 'Overlaps another item. ' : ''}{done ? 'Done. ' : ''}{h > 40 ? '' : `${formatTime(b.start, settings.timeFormat)} to ${formatTime(b.end, settings.timeFormat)}`}</span>
                             {h > 40 && <span className="block text-[11.5px] text-ink-2 truncate">{formatTime(b.start, settings.timeFormat)}–{formatTime(b.end, settings.timeFormat)}{b.source !== 'timetable' ? ` · ${b.source === 'event' ? 'Event' : 'Session'}` : ''}</span>}
                           </motion.button>
                         )
@@ -135,7 +135,7 @@ export default function Timetable() {
       <div className="flex flex-wrap gap-x-5 gap-y-2 mt-4 text-[12.5px] text-muted">
         {subjects.map(s => <span key={s.id} className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: s.color }} />{s.name}</span>)}
         <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm ring-2 ring-warning/70" />Overlap</span>
-        <span className="inline-flex items-center gap-1.5 opacity-60"><Check size={12} />Done</span>
+        <span className="inline-flex items-center gap-1.5"><Check size={12} />Done</span>
       </div>
 
       <SlotForm open={slotForm.open} slot={slotForm.slot} defaults={slotForm.defaults} onClose={() => setSlotForm({ open: false })} />

@@ -1,0 +1,9 @@
+<!-- For BOTH "Magic link or OTP" and "Confirm sign up" in Supabase → Authentication → Emails.
+     Subject: {{ .Token }} is your Margin code
+     On purpose without a link: school mail scanners open links, which uses them up (and the code with them). -->
+<div style="font-family:system-ui,sans-serif;max-width:440px;margin:0 auto;color:#1b1916">
+  <p style="font-family:Georgia,serif;font-size:28px;margin:0 0 16px">Margin</p>
+  <p>Type this code on the page where you're signing in:</p>
+  <p style="font-size:32px;font-weight:600;letter-spacing:6px;margin:16px 0">{{ .Token }}</p>
+  <p style="color:#625c54;font-size:13px">It works once, for 10 minutes. If you didn't ask for it, ignore this email and don't share the code with anyone. We will never ask you for it.</p>
+</div>

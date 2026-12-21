@@ -5,7 +5,8 @@ import { useCollection } from '../../state/store'
 import { Button, Card, EmptyState, IconButton, PageHeader, Progress, SampleTag, Segmented, Stat, SubjectDot, cx } from '../../components/ui'
 import { GoalForm } from '../../components/forms/Forms'
 import { goalsService } from '../../services'
-import { relativeDay } from '../../lib/date'
+import { relativeDayInline } from '../../lib/date'
+import { goalRecord } from '../../lib/goals'
 import { ease, fadeUp, stagger } from '../../lib/motion'
 import { toast } from '../../components/ui/Toast'
 import type { Goal, GoalPeriod } from '../../types'
@@ -59,7 +60,7 @@ export default function Goals() {
                         </motion.button>
                         <div className="flex-1 min-w-0">
                           <p className={cx('text-[14.5px] font-medium', g.completed && 'text-ink-2')}>{g.title}</p>
-                          <p className="text-[12px] text-muted mt-0.5 flex flex-wrap items-center gap-x-2">{s && <span className="inline-flex items-center gap-1"><SubjectDot color={s.color} className="size-2" />{s.name}</span>}{g.dueDate && <span>Due {relativeDay(g.dueDate).toLowerCase()}</span>}{g.origin === 'sample' && <SampleTag />}</p>
+                          <p className="text-[12px] text-muted mt-0.5 flex flex-wrap items-center gap-x-2">{s && <span className="inline-flex items-center gap-1"><SubjectDot color={s.color} className="size-2" />{s.name}</span>}{g.period === 'long-term' ? g.dueDate && <span>Due {relativeDayInline(g.dueDate)}</span> : <span>{(r => r.of === 1 ? (r.met ? 'Reached last time' : 'Not reached last time') : r.of ? `Reached ${r.met} of the last ${r.of} ${g.period === 'daily' ? 'days' : 'weeks'}` : `Starts again every ${g.period === 'daily' ? 'day' : 'week'}`)(goalRecord(g))}</span>}{g.origin === 'sample' && <SampleTag />}</p>
                         </div>
                         <IconButton label={`Edit “${g.title}”`} size="sm" onClick={() => setForm({ open: true, goal: g })}><Pencil size={14} /></IconButton>
                       </div>
