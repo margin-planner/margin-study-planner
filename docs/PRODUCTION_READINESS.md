@@ -7,14 +7,14 @@
 | Architecture | 8 | Small, clear layers, no server to run. The sync engine is one large, demanding file |
 | Security | 8 | Every rule tested, nothing found that lets anyone at other people's data. Open: S1 and S2 in [SECURITY_AUDIT.md](SECURITY_AUDIT.md), no outside review |
 | Database integrity | 9 | Real Postgres 17.12, cut-off and simultaneous work included. Not yet run on the live project |
-| Sync | 7 | Strong tests, but this week's audits still found four ways to lose work, all fixed. It needs weeks of real use |
+| Sync | 7 | Strong tests, but this week's audits still found several ways to lose work, all fixed; the last ones by random tests, of which 5,200 now pass. It needs weeks of real use |
 | Offline | 8 | Tested in three engines with restarts. Not on real phones |
 | Browsers | 7 | Chrome, Firefox and WebKit in full. Real Safari never |
 | Phones | 5 | Sizes and touch simulated only |
 | Speed | 7 | Fast with much data; the first opening on a slow phone takes seconds |
 | Use | 7 | Every control works, texts are plain. No outside student has tried 2.0 |
 | Backup | 4 | The tool is well tested. **No backup exists**, no restore into real Supabase |
-| Tests | 9 | About 290 different ones, most in several browsers |
+| Tests | 9 | About 300 different ones, most in several browsers |
 | Documents | 8 | Match the code; the live steps are unproven |
 | **Ready for production** | **5** | The blockers below |
 
@@ -27,7 +27,7 @@
 | **High** | Nothing tried on a real iPhone, Safari or Android | Owner's devices |
 | **High** | Restore into a real Supabase project never tried | Owner: a second project |
 | **Medium** | Preview has the live variables (S1); `main` is unprotected (S2) | Owner: two settings |
-| **Medium** | No error reports: faults are only known when somebody tells us | After the release |
+| **Medium** | No automatic error reports, on purpose. Instead: a problem report people can copy, and a watch job on the live site that starts with the merge | – |
 | **Low** | First opening on slow phones; `legacy/` still in the repository; no licence in a public repository | Later |
 
 ## Where every part stands (21 December 2026)
@@ -61,14 +61,6 @@
 - Text typed quickly after opening a dialog could land in its first field (Notes into the title): the dialog took the focus back.
 - A large account couldn't read its own backup file (over 5 MB), and large imports froze the page. 18,000 records (7.8 MB) now take about 9 seconds until they are in the account (test server on the same PC).
 - Previews could have used the live database, and a push of the branch would not have started the checks.
-
-## Order
-- [x] 1. Push `margin-2.0`, checks green
-- [ ] 1b. Pull request. **Merging it deploys**, so not before step 3
-- [ ] 2. Set up the backup, make one, practise restoring it
-- [ ] 3. Migrations, emails, preview test, deploy, smoke test: [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md)
-- [ ] 4. Go through [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) and decide that each is acceptable
-- [ ] 5. Invite a few people first. Watch for 10 days before anything new is built
 
 ## Protect main
 GitHub → Settings → Rules → Rulesets → new branch ruleset for `main`, Active: restrict deletions, block force pushes, require a pull request, require the checks

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { BaseEntity, CollectionName, Settings } from '../types'
 import { oneTab } from '../lib/one-tab'
+import { noteProblem } from '../lib/problems'
 import { getClient, storedPerson, supabaseConfigured, type Person } from '../lib/supabase'
 import { createEngine, syncError, type Engine, type KV, type Notice, type Overview, type Remote } from '../sync/engine'
 import { supabaseRemote } from '../sync/remote'
@@ -88,6 +89,7 @@ function open(person: Person) {
       if (overview.status === 'saved') void clearMovedGuestWork(kv)
       if (first && overview.loaded) void countGuestItems()
     },
+    onProblem: code => noteProblem('sync', code),
     onNotice: n => toast(SAYS[n.type](n.title), undefined, 8000),
     exclusive: job => oneTab(`margin-sync-${person.id}`, job),
     later: (run, ms) => window.setTimeout(run, ms), cancel: t => clearTimeout(t), now: Date.now, random: Math.random,
@@ -124,7 +126,7 @@ export const friendly = (e: AuthProblem) =>
 async function attempt<T extends { error: AuthProblem | null }>(run: (c: SupabaseClient) => Promise<T>): Promise<T> {
   let r: T
   try { r = await run(await getClient()) } catch (e) { throw new Error(friendly({ status: 0, message: String((e as Error)?.message) })) }
-  if (r.error) throw new Error(friendly(r.error))
+  if (r.error) { noteProblem('sign-in', `${r.error.status ?? ''} ${r.error.code ?? ''}`.trim()); throw new Error(friendly(r.error)) }
   return r
 }
 const digits = (code: string) => code.replace(/\D/g, '')

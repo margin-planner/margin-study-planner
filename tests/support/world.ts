@@ -1,5 +1,5 @@
 import type { ActiveTimer, CollectionName, Settings } from '../../src/types'
-import { createEngine, syncError, type Notice, type Remote } from '../../src/sync/engine'
+import { createEngine, syncError, type KV, type Notice, type Remote } from '../../src/sync/engine'
 import type { Rec } from '../../src/sync/merge'
 
 /** A pretend account and any number of devices, with a connection that can be broken on purpose. */
@@ -21,7 +21,7 @@ export class Account {
 }
 export type Fault = (op: string, c: string) => null | 'before' | 'after' | { status: number; code?: string }
 
-export function device(account: Account, opts: { fault?: Fault; kv?: Map<string, string>; now?: () => number; old?: boolean } = {}) {
+export function device(account: Account, opts: { fault?: Fault; kv?: Map<string, string>; now?: () => number; old?: boolean; storage?: KV; exclusive?: <T>(job: () => Promise<T>) => Promise<T>; onProblem?: (code: string) => void } = {}) {
   const rowsRead = { n: 0 }, store = opts.kv ?? new Map<string, string>(), notices: Notice[] = [], calls: string[] = []
   const state = { fault: opts.fault ?? (() => null) as Fault }
   const net = async <T>(op: string, c: string, run: () => T): Promise<T> => {
@@ -72,8 +72,8 @@ export function device(account: Account, opts: { fault?: Fault; kv?: Map<string,
     saveTimer: x => net('update', 'timer', () => { account.timer = x; account.timerMark++ }),
   }
   const engine = createEngine({
-    kv: { get: k => { const v = store.get(k); return v === undefined ? null : JSON.parse(v) }, set: (k, v) => { store.set(k, JSON.stringify(v)) }, remove: k => { store.delete(k) } },
-    remote, defaults, onChange() {}, onOverview() {}, onNotice: n => notices.push(n), exclusive: job => job(), later: () => 0, cancel() {}, now: opts.now ?? Date.now, random: () => 0.5,
+    kv: opts.storage ?? { get: k => { const v = store.get(k); return v === undefined ? null : JSON.parse(v) }, set: (k, v) => { store.set(k, JSON.stringify(v)) }, remove: k => { store.delete(k) } },
+    remote, defaults, onChange() {}, onOverview() {}, onNotice: n => notices.push(n), onProblem: opts.onProblem, exclusive: opts.exclusive ?? (job => job()), later: () => 0, cancel() {}, now: opts.now ?? Date.now, random: () => 0.5,
   })
   const self = { onInsert: (_ids: string[]) => {}, engine, notices, calls, rowsRead, store, net: state, add: (c: CollectionName, r: Partial<Rec>) => { const x = rec(r); engine.put(c, [x]); return x }, edit: (c: CollectionName, id: string, p: Partial<Rec>) => engine.put(c, [{ ...engine.item(c, id)!, ...p }]) }
   return self

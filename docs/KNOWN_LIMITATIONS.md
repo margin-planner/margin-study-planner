@@ -6,6 +6,7 @@
 - While a conflict is unanswered, "this device's" version is only on that device. Signing out warns about it.
 - If a new record's first request is stuck on the way for longer than 15 seconds and the person deletes the record in that moment, it can reappear once. Ruling this out needs a list of
   deleted ids in the database, which would also block Undo; not worth it for so rare and harmless a case.
+- Undoing a deletion while the connection fails, when another device changed that record in the same moment, can lead to a question that wasn't necessary. Nothing is lost.
 - If the account is deleted on another device, this one shows "Offline" until its sign-in runs out, at most an hour. Nothing it sends is stored.
 
 ## Storage in the browser

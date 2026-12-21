@@ -25,6 +25,8 @@ Without migration `0004` the engine downloads everything on each visit and doesn
 
 Many records with the same change (a cleared list, a deleted subject) go in packets of 100: first a look at which are still the expected version, then one request that leaves out whatever changed after that look.
 
+`tests/unit/engine.test.ts` tries all this 2,000 times with random actions, two tabs, another device and a connection that keeps failing (5,200 further runs by hand, 21 December 2026): nobody's last word may be missing.
+
 ## When two devices disagree
 | Situation | What happens |
 |---|---|
@@ -40,6 +42,8 @@ Many records with the same change (a cleared list, a deleted subject) go in pack
 | Settings | Merged per setting and per reminder switch. The same one on both: the newer **choice** wins, whichever device came online first, and the person is told |
 | A form was open while another device changed the record | Only what the person changed in the form is saved (`amend`). The same field: a question |
 | "Undo" while the deletion is on its way | The record is put back in the account |
+| The answer to an edit gets lost and the person goes on typing | First a look whether the edit arrived, so nobody is asked about their own words |
+| Deleted, undone, and meanwhile brought back by another device with an old copy | A question |
 | Settings the database refuses | Set back to the account's, with a message; never tried for ever |
 | A late edit or deletion that arrives after a newer one | Refused by the version check |
 

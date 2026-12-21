@@ -3,13 +3,13 @@
 ## Automatic tests
 | Set | Number | Where it ran |
 |---|---|---|
-| Rules, sync engine, storage | 97 | This PC, and GitHub in two time zones |
-| Database: access, limits, migrations, going back, backup | 71 | Real Postgres 17.12 on this PC, Postgres 17 on GitHub |
-| Chrome | 70, incl. 1 for a database without `0004` | This PC and GitHub |
-| Firefox | 52 | GitHub (Windows blocks the test version on this PC) |
-| WebKit, desktop and phone size | 53 | This PC and GitHub |
+| Rules, sync engine, storage, reports | 102 | This PC, and GitHub in two time zones |
+| Database: access, limits, migrations, going back, backup | 72 | Real Postgres 17.12 on this PC, Postgres 17 on GitHub |
+| Chrome | 71, incl. 1 for a database without `0004` | This PC and GitHub |
+| Firefox | 53 | GitHub (Windows blocks the test version on this PC) |
+| WebKit, desktop and phone size | 54 | This PC and GitHub |
 
-Numbers and results of the latest run: the checks shown on the commit. Tests are never repeated automatically.
+Numbers and results of the latest run: the checks shown on the commit. Tests are never repeated automatically. On this PC a full WebKit run in one go becomes slower and slower until some tests run out of time (also tests without any sync; short runs of the old and the new version are equally fast); in four parts (`--shard=1/4` …) all 54 pass. GitHub runs them in one go.
 
 ## Looked at in this audit
 | What | How | Result |
@@ -24,6 +24,8 @@ Numbers and results of the latest run: the checks shown on the commit. Tests are
 |---|---|
 | A form that was open while another device changed the record put the old values back over that change | **Critical**: silent loss |
 | "Undo" while the deletion was on its way: the record vanished later for good | **High**: loss |
+| Deleting and undoing while the answer gets lost, or while another device has unsent edits (4 variants, found by random tests) | **High**: loss, rare |
+| Needless question about one's own text after a lost answer | Medium |
 | After deleting a subject the page could no longer be scrolled until reloaded | **High** |
 | Timetable hours from two devices that don't fit together: "Offline" for ever | High |
 | Clearing or undoing thousands of records froze the page (12 to 32 s for 3,000) and sent one request per record | Medium |

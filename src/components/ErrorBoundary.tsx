@@ -1,11 +1,12 @@
 import { Component, type ReactNode } from 'react'
+import { describe, noteProblem } from '../lib/problems'
 import { Button } from './ui'
 
 /** Shows a way out instead of a blank page when a page crashes or its file can't be loaded. */
 export class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: string }, { error: Error | null }> {
   state = { error: null as Error | null }
   static getDerivedStateFromError(error: Error) { return { error } }
-  componentDidCatch(error: Error) { console.error(error) }
+  componentDidCatch(error: Error) { console.error(error); noteProblem('page', describe(error)) }
   componentDidUpdate(prev: { resetKey?: string }) { if (this.state.error && prev.resetKey !== this.props.resetKey) this.setState({ error: null }) }
   render() {
     if (!this.state.error) return this.props.children

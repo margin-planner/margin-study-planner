@@ -19,8 +19,8 @@ import { changedFields, eq, merge, same, type Rec } from './merge'
  *    tabs of one account can't undo each other. A list may briefly miss a record; the next look repairs it.
  */
 export type SyncStatus = 'starting' | 'saving' | 'saved' | 'offline' | 'problem'
-/** What still has to reach the account. `now` is the whole record, so unsent work never depends on the (replaceable) list. */
-export interface Pending { kind: 'create' | 'update' | 'delete'; now?: Rec; base?: Rec; sent?: Rec; problem?: string }
+/** What still has to reach the account. `tried`: a deletion that was sent, so the record may be gone there. `gone`: it is, or very likely. `now` is the whole record, so unsent work never depends on the (replaceable) list. */
+export interface Pending { kind: 'create' | 'update' | 'delete'; now?: Rec; base?: Rec; sent?: Rec; problem?: string; tried?: true; gone?: true }
 /** A setting changed here: what it was before, and when it was changed. */
 type DirtySettings = Record<string, { base: unknown; at: number }>
 export interface Conflict { key: string; collection: CollectionName; id: string; title: string; mine: Rec; fields: string[]; at: string }
@@ -69,6 +69,8 @@ export interface EngineDeps {
   onChange(what: CollectionName | 'settings' | 'timer'): void
   onOverview(): void
   onNotice(n: Notice): void
+  /** Something failed: a status or code, never contents. */
+  onProblem?(code: string): void
   /** Run while no other tab is syncing the same account. */
   exclusive<T>(job: () => Promise<T>): Promise<T>
   later(run: () => void, ms: number): number
@@ -124,16 +126,18 @@ export function createEngine(d: EngineDeps) {
     d.onChange(c)
   }
 
-  function put(c: CollectionName, recs: Rec[]) {
+  /** `back`: these were deleted and are brought back (Undo). */
+  function put(c: CollectionName, recs: Rec[], back = false) {
     edit(c, (list, pending) => {
       for (const r of recs) {
         const k = keyOf(c, r.id), p = pending[k], old = list.get(r.id)
         list.set(r.id, r)
-        if (!p) pending[k] = old ? { kind: 'update', base: old } : { kind: 'create' }
+        if (!p) pending[k] = old ? { kind: 'update', base: old } : back ? { kind: 'create', gone: true } : { kind: 'create' }
         else if (p.kind === 'create') pending[k] = { ...p, problem: undefined }
-        else pending[k] = p.base ? { kind: 'update', base: p.base } : { kind: 'create', sent: p.sent }
+        else if (p.kind === 'delete' && p.tried) pending[k] = { kind: 'create', base: p.base, sent: p.base ? undefined : p.sent, gone: p.base ? true : undefined }   // undone, but the deletion may have arrived: put it back in any case
+        else pending[k] = p.base ? { kind: 'update', base: p.base, sent: p.sent } : { kind: 'create', sent: p.sent }
         const now = pending[k]
-        if (now.kind === 'update' && same(now.base!, r)) { delete pending[k]; list.set(r.id, now.base!) }
+        if (now.kind === 'update' && !now.sent && same(now.base!, r)) { delete pending[k]; list.set(r.id, now.base!) }
       }
     }, true)
     changed()
@@ -155,8 +159,8 @@ export function createEngine(d: EngineDeps) {
         const k = keyOf(c, id), p = pending[k], old = list.get(id)
         if (!old) continue
         list.delete(id)
-        if (p?.kind === 'create' && !p.sent) delete pending[k]                      // the account never heard of it
-        else pending[k] = { kind: 'delete', base: p ? p.base : old, sent: p?.sent }
+        if (p?.kind === 'create' && !p.sent && !p.base) delete pending[k]                      // the account never heard of it
+        else pending[k] = { kind: 'delete', base: p ? p.base : old, sent: p?.sent, now: p ? old : undefined, tried: p?.kind === 'create' ? true : undefined }   // (`now`: with edits that weren't sent yet, in case it is kept after all)
       }
     }, true)
     changed()
@@ -211,6 +215,19 @@ export function createEngine(d: EngineDeps) {
     d.onNotice({ type: 'conflict', title: nameOf(mine) })
   }
 
+  /**
+   * A record to be created turns out to be there. Is it ours from an earlier try whose answer got lost (compare with what was sent),
+   * or did it go away and come back (deleted elsewhere, then undone)? Then compare with what both sides knew before.
+   * If it was gone, someone brought back a copy of their own, perhaps an old one: then every difference is a question.
+   */
+  const origin = (p: Pending | undefined, theirs: Rec, sent?: Rec): Partial<Rec> => { const s = sent ?? p?.sent; if (p?.gone && theirs.updatedAt !== p.base?.updatedAt && !(p.sent && same(p.sent, theirs))) return {}; return s && (!p?.base || same(s, theirs)) ? s : p?.base ?? {} }
+
+  /** What an edit is compared with: the version it was made from, plus what arrived of our own earlier try whose answer got lost. That is no change by someone else. */
+  const comparedWith = (p: Pending, theirs: Rec): Partial<Rec> => ({ ...p.base, ...Object.fromEntries((p.sent && p.base ? changedFields(p.base, p.sent) : []).filter(f => eq(theirs[f], p.sent![f])).map(f => [f, p.sent![f]])) })
+  /** Noted BEFORE sending. */
+  const markTried = (c: CollectionName, ids: string[]) => edit(c, (_, pending) => { for (const id of ids) { const p = pending[keyOf(c, id)]; if (p?.kind === 'delete') p.tried = true } })
+  const markSent = (c: CollectionName, recs: Rec[]) => edit(c, (_, pending) => { for (const r of recs) { const p = pending[keyOf(c, r.id)]; if (p) p.sent = r } })
+
   /** The account holds `theirs`. Bring our copy up to date, keeping whatever was changed here since `from`. */
   function settle(c: CollectionName, theirs: Rec, from: Partial<Rec>, list: Map<string, Rec>, pending: Record<string, Pending>, later: (() => void)[]) {
     const id = theirs.id, k = keyOf(c, id), mine = list.get(id)
@@ -225,7 +242,7 @@ export function createEngine(d: EngineDeps) {
   function settleDelete(c: CollectionName, theirs: Rec, list: Map<string, Rec>, pending: Record<string, Pending>, later: (() => void)[]) {
     const k = keyOf(c, theirs.id), p = pending[k], known = p.base ?? p.sent
     if (!known || same(known, theirs)) { pending[k] = { kind: 'delete', base: theirs }; return }
-    list.set(theirs.id, theirs); delete pending[k]
+    if (p.now && p.base) { list.set(theirs.id, p.now); settle(c, theirs, comparedWith(p, theirs), list, pending, later) } else { list.set(theirs.id, theirs); delete pending[k] }
     later.push(() => d.onNotice({ type: 'kept', title: nameOf(theirs) }))
   }
 
@@ -238,8 +255,8 @@ export function createEngine(d: EngineDeps) {
         const p = pending[keyOf(c, r.id)]
         if (!p) list.set(r.id, r)
         else if (p.kind === 'delete') { if (p.base?.updatedAt !== r.updatedAt) settleDelete(c, r, list, pending, later) }
-        else if (p.kind === 'create') settle(c, r, p.sent ?? {}, list, pending, later)
-        else if (p.base!.updatedAt !== r.updatedAt) settle(c, r, p.base!, list, pending, later)
+        else if (p.kind === 'create') settle(c, r, origin(p, r), list, pending, later)
+        else if (p.base!.updatedAt !== r.updatedAt) settle(c, r, comparedWith(p, r), list, pending, later)
       }
       if (!all) return
       const remote = new Set(all)
@@ -247,7 +264,7 @@ export function createEngine(d: EngineDeps) {
         const [pc, id] = split(k)
         if (pc !== c || remote.has(id)) continue
         if (p.kind === 'delete') delete pending[k]                                  // already gone
-        else if (p.kind === 'update') { pending[k] = { kind: 'create' }; const t = nameOf(list.get(id)); later.push(() => d.onNotice({ type: 'restored', title: t })) }
+        else if (p.kind === 'update') { pending[k] = { kind: 'create', base: p.base, gone: true }; const t = nameOf(list.get(id)); later.push(() => d.onNotice({ type: 'restored', title: t })) }
       }
       for (const id of [...list.keys()]) if (!remote.has(id) && !pending[keyOf(c, id)]) list.delete(id)   // deleted on another device
     })
@@ -318,6 +335,7 @@ export function createEngine(d: EngineDeps) {
       : e.code === 'PGRST204' || e.code === '42703' ? 'The account needs an update before it can store this.'
       : e.code === '54000' ? 'Your account has reached its limit for these.'
       : e.code === '23514' ? "It's too long, or has a value the account can't store. Shorten or change it." : "The account didn't accept it. Try editing it."
+    d.onProblem?.(`refused ${c} ${e.status} ${e.code ?? ''}`.trim())
     edit(c, (_, pending) => { const p = pending[keyOf(c, id)]; if (p) { p.problem = why; if (p.kind === 'create') p.sent = undefined } })   // (refused, so it never arrived)
   }
   /** Notes whose record never got stored (the page died in between): nothing to send, but look at everything again. */
@@ -334,7 +352,7 @@ export function createEngine(d: EngineDeps) {
     // follow as an update; otherwise a lost answer would make them look like "nothing changed".
     const notes = pend(), sending = ids.map(id => { const p = notes[keyOf(c, id)]; return p?.sent ?? p?.now ?? item(c, id) }).filter(x => !!x)
     if (!sending.length) return
-    edit(c, (_, pending) => { for (const r of sending) { const p = pending[keyOf(c, r.id)]; if (p) p.sent = r } })   // noted BEFORE sending
+    markSent(c, sending)
     let added: Rec[]
     try { added = await d.remote.insert(c, sending) } catch (x) {
       const e = x as SyncError
@@ -357,7 +375,7 @@ export function createEngine(d: EngineDeps) {
     edit(c, (list, pending) => { for (const s of sending) {
       const r = got.get(s.id), p = pending[keyOf(c, s.id)]
       if (!r || !p) continue
-      if (p.kind === 'delete') settleDelete(c, r, list, pending, later); else settle(c, r, s, list, pending, later)
+      if (p.kind === 'delete') settleDelete(c, r, list, pending, later); else settle(c, r, added.includes(r) ? s : origin(p, r, s), list, pending, later)
     } })
     later.forEach(f => f())
   }
@@ -382,9 +400,17 @@ export function createEngine(d: EngineDeps) {
   }
 
   async function update(c: CollectionName, id: string, again = 0): Promise<void> {
+    if (pend()[keyOf(c, id)]?.sent) {
+      // An earlier try got no answer. Look first whether it arrived, or our own words would look like someone else's.
+      const there = await d.remote.get(c, id), later: (() => void)[] = []
+      if (!alive) return
+      if (there) edit(c, (list, pending) => { const k = keyOf(c, id), p = pending[k]; if (p?.kind !== 'update') return; if (p.base!.updatedAt === there.updatedAt) p.sent = undefined; else settle(c, there, comparedWith(p, there), list, pending, later) })
+      later.forEach(f => f())
+    }
     const p = pend()[keyOf(c, id)], now = item(c, id)
-    if (!p?.base || !now) return
+    if (p?.kind !== 'update' || !p.base || !now) return
     const fields = changedFields(p.base, now)
+    markSent(c, [now])
     let row: Rec | null
     try { row = await d.remote.update(c, id, p.base.updatedAt, Object.fromEntries(fields.map(f => [f, now[f]]))) } catch (x) {
       const e = x as SyncError
@@ -392,13 +418,13 @@ export function createEngine(d: EngineDeps) {
       if (passing(e)) throw e
       return refuse(c, id, e)
     }
-    const from: Partial<Rec> = row ? now : p.base, theirs = row ?? await d.remote.get(c, id)
+    const theirs = row ?? await d.remote.get(c, id), from: Partial<Rec> = row ? now : theirs ? comparedWith({ ...p, sent: p.sent ?? now }, theirs) : p.base
     if (!alive) return
     const later: (() => void)[] = []
     edit(c, (list, pending) => {
       const k = keyOf(c, id), cur = pending[k]
       if (!cur) return
-      if (!theirs) { if (cur.kind === 'delete') delete pending[k]; else { pending[k] = { kind: 'create' }; later.push(() => d.onNotice({ type: 'restored', title: nameOf(list.get(id)) })) } }
+      if (!theirs) { if (cur.kind === 'delete') delete pending[k]; else { pending[k] = { kind: 'create', base: cur.base, gone: true }; later.push(() => d.onNotice({ type: 'restored', title: nameOf(list.get(id)) })) } }
       else if (cur.kind === 'delete') { if (row) pending[k] = { kind: 'delete', base: row }; else settleDelete(c, theirs, list, pending, later) }
       else settle(c, theirs, from, list, pending, later)
     })
@@ -409,6 +435,7 @@ export function createEngine(d: EngineDeps) {
   async function drop(c: CollectionName, id: string, again = 0): Promise<void> {
     const k = keyOf(c, id), p = pend()[k]
     if (p?.kind !== 'delete') return
+    if (p.base) markTried(c, [id])
     let gone = false
     try { gone = !!p.base && await d.remote.remove(c, id, p.base.updatedAt) } catch (x) {
       if (passing(x as SyncError)) throw x
@@ -420,7 +447,7 @@ export function createEngine(d: EngineDeps) {
     edit(c, (list, pending) => {
       if (theirs) { if (pending[k]?.kind === 'delete') settleDelete(c, theirs, list, pending, later) }
       else if (pending[k]?.kind === 'delete') delete pending[k]
-      else if (list.has(id)) pending[k] = { kind: 'create' }                       // undone while we were deleting it: it has to go back
+      else if (list.has(id)) pending[k] = { kind: 'create', base: p.base, gone: true }                       // undone while we were deleting it: it has to go back
     })
     later.forEach(f => f())
     if (theirs && again < 4) return drop(c, id, again + 1)
@@ -431,12 +458,13 @@ export function createEngine(d: EngineDeps) {
     const notes = pend(), alike = new Map<string, string[]>()
     for (const id of waiting(c, kind)) {
       const p = notes[keyOf(c, id)]
-      if (!p.base || (kind === 'update' && !p.now)) continue
+      if (!p.base || (kind === 'update' && (!p.now || p.sent))) continue
       const patch = kind === 'delete' ? '' : JSON.stringify(changedFields(p.base, p.now!).sort().map(f => [f, p.now![f] ?? null]))
       alike.set(patch, [...alike.get(patch) ?? [], id])
     }
     for (const [patch, all] of alike) if (all.length >= 5) for (let i = 0; i < all.length && alive; i += MANY) {
       const sent = new Map(all.slice(i, i + MANY).map(id => [id, notes[keyOf(c, id)]]))
+      if (patch) markSent(c, [...sent.values()].map(p => p.now!)); else markTried(c, [...sent.keys()])
       let rows: Rec[]
       try { rows = await d.remote.many(c, [...sent].map(([id, p]) => ({ id, version: p.base!.updatedAt })), patch ? Object.fromEntries((JSON.parse(patch) as [string, unknown][]).map(([f, v]) => [f, v ?? undefined])) as Partial<Rec> : null) } catch (x) {
         if (passing(x as SyncError) && (x as SyncError).code !== '23503') throw x
@@ -446,7 +474,7 @@ export function createEngine(d: EngineDeps) {
       const later: (() => void)[] = []
       edit(c, (list, pending) => { for (const r of rows) {
         const k = keyOf(c, r.id), cur = pending[k]
-        if (!patch) { if (cur?.kind === 'delete') delete pending[k]; else if (list.has(r.id)) pending[k] = { kind: 'create' }; continue }   // (undone while it was being deleted)
+        if (!patch) { if (cur?.kind === 'delete') delete pending[k]; else if (list.has(r.id)) pending[k] = { kind: 'create', base: sent.get(r.id)?.base, gone: true }; continue }   // (undone while it was being deleted)
         if (!cur) continue
         if (cur.kind === 'delete') pending[k] = { kind: 'delete', base: r }
         else settle(c, r, sent.get(r.id)!.now!, list, pending, later)
@@ -527,6 +555,7 @@ export function createEngine(d: EngineDeps) {
     } catch (e) {
       if (!alive) return
       if (typeof (e as SyncError).status !== 'number') console.error(e)
+      if ((e as SyncError).status !== 0) d.onProblem?.(`${(e as SyncError).status ?? (e as Error).name} ${(e as SyncError).code ?? ''}`.trim())   // (0: just no connection)
       offline = true
       schedule(wait * (0.75 + d.random() * 0.5))
       wait = Math.min(wait * 2, LONGEST_RETRY)

@@ -23,7 +23,7 @@ Without keys Margin runs in guest mode. For accounts, copy `.env.example` to `.e
 
 Both end up in the website's code, which is fine for these two. The secret / `service_role` key must
 never be used in this project. On Vercel, set the same two for **Production** and redeploy: they are read when building.
-Previews of branches never use the live project; see [the runbook](docs/DEPLOYMENT_CHECKLIST.md).
+Previews of branches never use the live project; see [the runbook](docs/PRODUCTION_DEPLOYMENT_RUNBOOK.md).
 
 ## Check it
 
@@ -89,6 +89,7 @@ own-row policies for new tables, extend `tests/db/`, run `npm test`, then run th
 | [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md) | What Margin can't do, or not well |
 | [SAFARI](docs/SAFARI.md) | Safari and iPhone: what is prepared, what must be tried on a real device |
 | [SECURITY_AUDIT](docs/SECURITY_AUDIT.md), [TESTING_REPORT](docs/TESTING_REPORT.md) | What was checked, with which result |
+| [INCIDENT_RECOVERY](docs/INCIDENT_RECOVERY.md) | When something serious happens |
 | [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | Messages and problems, what they mean and what to do |
 | [BACKUP_AND_RECOVERY](docs/BACKUP_AND_RECOVERY.md) | Our own backups, and getting everything back |
 | [DRIFTWISE_DATABASE_COMPARISON](docs/DRIFTWISE_DATABASE_COMPARISON.md) | An honest comparison |
@@ -97,4 +98,6 @@ To run the database tests on a real server as GitHub does, start a local Postgre
 
 ## Release
 
-[PRODUCTION_READINESS](docs/PRODUCTION_READINESS.md) says what is proven and what isn't, [DEPLOYMENT_CHECKLIST](docs/DEPLOYMENT_CHECKLIST.md) has the steps, [EMAIL](docs/EMAIL.md) the sign-in emails.
+[RELEASE_CHECKLIST](docs/RELEASE_CHECKLIST.md) is the list to tick off, also for the 10 days after.
+
+[PRODUCTION_READINESS](docs/PRODUCTION_READINESS.md) says what is proven and what isn't, [PRODUCTION_DEPLOYMENT_RUNBOOK](docs/PRODUCTION_DEPLOYMENT_RUNBOOK.md) has the steps, [EMAIL](docs/EMAIL.md) the sign-in emails.

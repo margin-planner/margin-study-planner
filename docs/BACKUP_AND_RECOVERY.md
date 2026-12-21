@@ -9,6 +9,16 @@ Supabase's free plan has **no backups**. `scripts/backup.mjs` makes our own. **I
 | At most this much lost (RPO) | 24 hours, with one backup a day |
 | Working again within (RTO) | 2 hours: new project, migrations, restore, new keys on Vercel. The restore itself took seconds in tests |
 
+## Who, where, when
+| Question | Answer |
+|---|---|
+| Where are the files? | In a folder that is copied off the PC (OneDrive or similar), encrypted. Better also a second place, once a month. Never GitHub |
+| Who can open them? | Whoever has the file **and** the passphrase. Two people should have the passphrase, each in a password manager |
+| How is the passphrase kept? | Never next to the files, never in a chat. Lost means all files are worthless |
+| How often? | Daily, 30 are kept. Always one more right before a migration |
+| How do we know it works? | `create` checks itself; `status` weekly; `drill` monthly; one restore into real Supabase before the release |
+| Where is it written down? | The table in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md); after an incident as in [INCIDENT_RECOVERY.md](INCIDENT_RECOVERY.md) |
+
 ## What it does
 Reads all tables in one read-only snapshot, so records always fit together, compresses and encrypts them (AES-256-GCM, key from your passphrase), and opens the
 finished file again to check every table's checksum before giving it its name. Password hashes and tokens are left out: people simply ask for a new code.
@@ -50,7 +60,7 @@ This restores the file into a temporary database in memory and compares every ta
 | **Backup passphrase lost** | Existing files can't be opened by anyone, ever | New passphrase, new backup at once |
 | **Publishable key or project changed** | Supabase → API Keys | New value in Vercel, redeploy |
 | **A migration failed** | Nothing of it was applied | [MIGRATION_GUIDE.md](MIGRATION_GUIDE.md) |
-| **A deployment failed** | Vercel keeps the old one running | [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md), step 8 |
+| **A deployment failed** | Vercel keeps the old one running | [PRODUCTION_DEPLOYMENT_RUNBOOK.md](PRODUCTION_DEPLOYMENT_RUNBOOK.md), step 8 |
 
 ## When the database is lost
 1. Stop and think: is it really lost, or is the project only paused (dashboard → Restore)?
@@ -61,7 +71,7 @@ This restores the file into a temporary database in memory and compares every ta
 
 ## Proven, and not proven
 **Proven** on Postgres 17.12 (`tests/db/backup.test.ts`): 6,300 tasks and all other tables came back identical, including times, special characters and links; people could go on working; a wrong passphrase, a damaged
-file and a database in use are refused; a failed restore leaves nothing behind; a backup made while people were saving was consistent; each person had exactly their own records again; files cut off at any point are refused; 300,000 records took 6 seconds to back up (16 MB) and 17 to restore and compare.
+file and a database in use are refused; a failed restore leaves nothing behind, also when the connection dies in the middle, and the next try works; an interrupted backup never gets a name that looks finished; a backup made while people were saving was consistent; each person had exactly their own records again; files cut off at any point are refused; 300,000 records took 6 seconds to back up (16 MB) and 17 to restore and compare.
 **Not proven:** a restore into a real Supabase project. Its sign-in tables have more columns than our imitation. Do it once before launch:
 1. New free project (the plan limits how many can be active). Run `0001` to `0004`, then `supabase/checks/after_migrations.sql`: all `ok`.
 2. In a second private env file: `RESTORE_DATABASE_URL` (the **new** project's address), its `BACKUP_CA_FILE` and the same `BACKUP_PASSPHRASE`. Not `BACKUP_DATABASE_URL`, so the two can't be mixed up.

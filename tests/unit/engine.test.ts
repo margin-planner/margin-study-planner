@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { Rec } from '../../src/sync/merge'
 import { Account, defaults, device, rec, type Fault } from '../support/world'
 import { accountRepositories } from '../../src/services/repository'
 import { micros } from '../../src/sync/remote'
@@ -293,4 +294,33 @@ it('settings the account refuses are set back and mentioned once, instead of "Of
   a.engine.setSettings({ ...a.engine.settings(), dayStartHour: 20, dayEndHour: 12 }); await a.engine.flush(); await a.engine.flush()
   expect(a.engine.overview()).toMatchObject({ status: 'saved', pending: 0 }); expect(a.engine.settings()).toMatchObject({ dayStartHour: 7, dayEndHour: 22 }); expect(a.notices).toEqual([{ type: 'refused', title: 'dayStartHour' }])
   a.net.fault = () => 'before'; a.engine.setSettings({ ...a.engine.settings(), theme: 'dark' }); await a.engine.flush(); expect(a.engine.overview().status).toBe('offline'); a.net.fault = up; await a.engine.flush(); expect(acc.settings.theme).toBe('dark')
+})
+
+/** Everyone writes to a field of their own, so nothing may clash and nobody's last word may be missing at the end. */
+for (const old of [false, true]) it(`300 random runs: two tabs and another device, packets, undo and forms left open: nobody's last word is lost${old ? ' (database without sync_state)' : ''}`, async () => {
+  const { accountStorage } = await import('../../src/services/storage'), FIELDS = ['notes', 'category', 'dueTime']
+  let asked0 = 0, words = 0
+  for (let seed = 1; seed <= Number(process.env.RUNS ?? 300); seed++) {
+    const r = dice(seed + 70_000), pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)], acc = new Account(), bad: Fault = () => r() < 0.15 ? (r() < 0.5 ? 'before' : 'after') : null
+    const disk = new Map<string, string>(); vi.stubGlobal('localStorage', { get length() { return disk.size }, key: (i: number) => [...disk.keys()][i], getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => disk.set(k, v), removeItem: (k: string) => disk.delete(k) })
+    const wiped = new Set<string>(), del = acc.tables.tasks.delete.bind(acc.tables.tasks); acc.tables.tasks.delete = k => { wiped.add(k); return del(k) }   // (asking is right when a record went and somebody else brought back an old copy)
+    let turn: Promise<unknown> = Promise.resolve(); const exclusive = <T,>(job: () => Promise<T>) => { const p = turn.then(job, job); turn = p.catch(() => 0); return p as Promise<T> }
+    const tab = () => device(acc, { fault: bad, old, storage: accountStorage(`p${seed}`, ['tasks']), exclusive }), devs = [tab(), tab(), device(acc, { fault: bad, old })]
+    devs[0].engine.put('tasks', Array.from({ length: 12 }, (_, i) => rec({ title: `t${i}`, notes: 'start' }))); for (const x of devs) await x.engine.start(); for (const x of devs) await x.engine.refresh()
+    const word = new Map<string, string>(), forms: { d: number; seen: Rec }[] = [], jobs: Promise<unknown>[] = []
+    for (let i = 0; i < 40; i++) {
+      const d = Math.floor(r() * 3), x = devs[d], f = FIELDS[d], list = x.engine.list('tasks'), t = pick(list), v = `${d}-${i}`, q = r(); if (!t) continue
+      const say = (ids: string[]) => ids.forEach(id => { if (x.engine.item('tasks', id)?.[f] === v) word.set(`${id}:${f}`, v) })
+      if (q < 0.35) { x.edit('tasks', t.id, { [f]: v }); say([t.id]) }
+      else if (q < 0.5) forms.push({ d, seen: structuredClone(t) })
+      else if (q < 0.65 && forms.length) { const o = forms.splice(Math.floor(r() * forms.length), 1)[0], y = devs[o.d], g = FIELDS[o.d]; if (y.engine.item('tasks', o.seen.id)?.[g] === o.seen[g]) { y.engine.amend('tasks', o.seen, { ...o.seen, [g]: v }); if (y.engine.item('tasks', o.seen.id)?.[g] === v) word.set(`${o.seen.id}:${g}`, v) } }
+      else if (q < 0.8) { x.engine.put('tasks', list.slice(0, 7).map(y => ({ ...y, [f]: v }))); say(list.slice(0, 7).map(y => y.id)) }
+      else if (d === 0) { const gone = list.slice(-6); x.engine.remove('tasks', gone.map(y => y.id)); if (r() < 0.7) jobs.push(x.engine.flush()); for (let k = Math.floor(r() * 12); k > 0; k--) await Promise.resolve(); const there = new Set(x.engine.list('tasks').map(y => y.id)); x.engine.put('tasks', gone.filter(y => !there.has(y.id)), true) }   // delete, and Undo at any moment
+      if (r() < 0.5) jobs.push(x.engine.flush()); if (r() < 0.3) jobs.push(x.engine.refresh()); if (r() < 0.4) await Promise.resolve(); if (r() < 0.15) await Promise.all(jobs)
+    }
+    await Promise.all(jobs); devs.forEach(x => { x.net.fault = up }); for (let i = 0; i < 5; i++) for (const x of devs) await x.engine.retry()
+    expect(acc.tables.tasks.size, `seed ${seed}: all are still there`).toBe(12); for (const x of devs) { expect(x.engine.overview().pending, `seed ${seed}`).toBe(0); expect(new Map(x.engine.list('tasks').map(t => [t.id, t])), `seed ${seed}`).toEqual(acc.tables.tasks) }
+    for (const [k, v] of word) { const [id, f] = k.split(':'); const asked = devs.flatMap(x => x.engine.overview().conflicts.filter(q => q.id === id).map(q => q.mine[f])); expect([acc.tables.tasks.get(id)![f], ...asked], `seed ${seed}: ${k}`).toContain(v); words++; if (!wiped.has(id)) asked0 += asked.length }
+  }
+  expect(asked0 / words, 'almost nobody is asked without need (only: undone while the connection failed, and changed elsewhere)').toBeLessThan(0.005); vi.unstubAllGlobals()
 })

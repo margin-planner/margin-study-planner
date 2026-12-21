@@ -28,6 +28,7 @@ Margin signs people in **by email only**, with a code or a link. There is no Goo
 - The publishable key is in the website. That is its purpose; the layers above protect the data, not the key.
 - The sign-in token and the working copy are in the browser's storage, **not encrypted**. Someone who can use the same browser profile can read them,
   also after a sign-in has run out. On shared computers: sign out. The content security policy lowers the risk of foreign scripts reading them.
+- The problem report holds error codes and places in Margin's own files, never a message (it could quote what somebody typed). It stays on the device until the person copies it.
 - Nothing personal is in web addresses, in the offline cache, or sent to any log service. The browser's own console may show error texts from the database, without contents.
 
 - The page may only talk to Margin's own Supabase project (`connect-src` in `vercel.json`), so even a foreign script could not send data elsewhere that way. A preview with another project needs its address there.

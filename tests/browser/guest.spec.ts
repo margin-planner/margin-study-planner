@@ -52,6 +52,11 @@ test('backup: download, reset, import; importing twice adds nothing; bad files a
   await pick('x.json', '{"app":"other"}'); await expect(page.getByText("That file isn't a Margin backup.")).toBeVisible()
   await pick('evil.json', JSON.stringify({ app: 'margin', version: 1, data: { tasks: [{ id: '1', title: 5 }] } })); await expect(page.getByText('1 not valid, so left out:')).toBeVisible()
 })
+test('problem report: can be copied and holds nothing from the planner', async ({ page, browserName }) => {
+  await visit(page, 'tasks'); await quickAdd(page, 'secret plan'); await page.evaluate(() => { void Promise.reject(new TypeError('secret plan')) }); await go(page, 'preferences')
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { (window as { copied?: string }).copied = t } } }) }); await page.getByRole('button', { name: 'Copy', exact: true }).click(); await expect(page.getByText('Report copied')).toBeVisible()
+  const t = await page.evaluate(() => (window as { copied?: string }).copied!); expect(t).toMatch(/^Margin 2\.0\.0/); expect(t, browserName).toContain('crash TypeError'); expect(t).not.toContain('secret')
+})
 test('calendar file: import once, never twice', async ({ page }) => {
   await visit(page, 'preferences'); const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a@x\r\nDTSTART:20261222T093000\r\nDTEND:20261222T110000\r\nSUMMARY:Chemistry midterm\r\nEND:VEVENT\r\nEND:VCALENDAR'
   const pick = async () => { await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Import' }).last().click()]); await page.getByTestId('import-file').setInputFiles({ name: 'c.ics', mimeType: 'text/calendar', buffer: Buffer.from(ics) }) }

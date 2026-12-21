@@ -12,12 +12,14 @@ import { getAccount, initAccount, startAccount } from './services/account'
 import { onStorageProblem } from './services/storage'
 import { first } from './lib/pages'
 import { registerServiceWorker } from './lib/pwa'
+import { describe, noteProblem } from './lib/problems'
 import { toast } from './components/ui/Toast'
 
 applyAppearance()
 let warned = 0
-onStorageProblem(() => { if (Date.now() - warned > 60_000) { warned = Date.now(); toast("This browser's storage is full or switched off, so changes may be lost when you close the page.", undefined, 9000) } })
-addEventListener('unhandledrejection', e => { console.error(e.reason); toast('That didn\'t work. Please try again.') })
+onStorageProblem(() => { if (Date.now() - warned > 60_000) { warned = Date.now(); noteProblem('storage', 'full or switched off'); toast("This browser's storage is full or switched off, so changes may be lost when you close the page.", undefined, 9000) } })
+addEventListener('error', e => { if (e.error) noteProblem('crash', describe(e.error)) })
+addEventListener('unhandledrejection', e => { console.error(e.reason); noteProblem('crash', describe(e.reason)); toast('That didn\'t work. Please try again.') })
 
 /** Everything here reads from this device, so the first screen never waits for the network. */
 async function boot() {

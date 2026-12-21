@@ -1,9 +1,14 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { CalendarArrowDown, CalendarArrowUp, Download, Upload } from 'lucide-react'
+import { ClipboardCopy, CalendarArrowDown, CalendarArrowUp, Download, Upload } from 'lucide-react'
 import { applyBackup, applyCalendar, checkSize, downloadBackup, downloadCalendar, readBackup, readCalendar, type Plan } from '../services/transfer'
+import { problemReport } from '../lib/problems'
 import { Button } from './ui'
 import { Modal } from './ui/Modal'
 import { toast } from './ui/Toast'
+
+async function copyReport() {
+  try { await navigator.clipboard.writeText(problemReport()); toast('Report copied. Paste it wherever you need it') } catch { toast("Your browser didn't allow copying") }
+}
 
 /** Backups and calendar files. An import always shows what it would do first, and never replaces anything. */
 export function DataPanel({ row }: { row: (label: string, hint: string, control: ReactNode) => ReactNode }) {
@@ -29,6 +34,7 @@ export function DataPanel({ row }: { row: (label: string, hint: string, control:
       <input ref={file} type="file" className="hidden" data-testid="import-file" aria-hidden tabIndex={-1} onChange={e => void read(e.target.files?.[0])} />
       {row('Backup', 'Everything in one file you can add back later', <div className="flex flex-wrap gap-2"><Button variant="secondary" size="sm" icon={<Download size={14} />} onClick={downloadBackup}>Download</Button><Button variant="secondary" size="sm" icon={<Upload size={14} />} onClick={() => choose('backup')}>Import</Button></div>)}
       {row('Calendar file (.ics)', 'Works with Google, Apple and Outlook calendars', <div className="flex flex-wrap gap-2"><Button variant="secondary" size="sm" icon={<CalendarArrowDown size={14} />} onClick={downloadCalendar}>Export</Button><Button variant="secondary" size="sm" icon={<CalendarArrowUp size={14} />} onClick={() => choose('calendar')}>Import</Button></div>)}
+      {row('Problem report', 'For whoever helps you when something goes wrong. It holds error codes and your browser, nothing from your planner, and is never sent by itself', <Button variant="secondary" size="sm" icon={<ClipboardCopy size={14} />} onClick={() => void copyReport()}>Copy</Button>)}
       <Modal open={!!plan} onClose={() => setPlan(null)} title={plan?.kind === 'calendar' ? 'Import calendar' : 'Import backup'} size="sm"
         footer={<><Button variant="ghost" onClick={() => setPlan(null)}>Cancel</Button><Button data-autofocus disabled={!plan?.total || busy} onClick={() => void add()}>{busy ? 'Adding…' : plan?.total ? `Add ${plan.total} ${plan.total === 1 ? 'item' : 'items'}` : 'Nothing to add'}</Button></>}>
         {plan && <div className="space-y-2 text-[14px] text-ink-2">

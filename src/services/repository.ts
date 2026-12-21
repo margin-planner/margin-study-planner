@@ -18,7 +18,7 @@ export interface Repository<T extends BaseEntity> {
   /** The same change to many records in one go. Ones that are gone are skipped. */
   updateAll(ids: ID[], patch: Partial<Omit<T, 'id' | 'createdAt'>>): Promise<void>
   remove(id: ID): Promise<void>
-  /** Re-insert previously deleted records unchanged (used by Undo). */
+  /** Re-insert previously deleted records unchanged (used by Undo). One that is there again already may be newer, so it is left alone. */
   restore(items: T[]): Promise<void>
   /** Remove many records at once, e.g. all sample data. */
   removeWhere(pred: (item: T) => boolean): Promise<number>
@@ -57,7 +57,7 @@ export const localRepositories = everyCollection((name): Repository<BaseEntity> 
     },
     async updateAll(ids, patch) { const these = new Set(ids); write(read().map(x => these.has(x.id) ? patched(x, patch) : x)) },
     async remove(id) { write(read().filter(x => x.id !== id)) },
-    async restore(items) { const back = new Set(items.map(x => x.id)); write([...read().filter(x => !back.has(x.id)), ...items]) },
+    async restore(items) { const have = read(), there = new Set(have.map(x => x.id)); write([...have, ...items.filter(x => !there.has(x.id))]) },
     async removeWhere(pred) { const items = read(), keep = items.filter(x => !pred(x)); write(keep); return items.length - keep.length },
     async seed(items) { const have = read(), ids = new Set(have.map(x => x.id)), add = items.filter(x => !ids.has(x.id)); write([...have, ...add]); return add.length },
   }
@@ -91,7 +91,7 @@ export function accountRepositories(engine: Engine, userId: string): RepositoryM
       },
       async updateAll(ids, patch) { const these = new Set(ids), next = list().filter(x => these.has(x.id)).map(x => patched(x, patch)); if (next.length) put(next) },
       async remove(id) { engine.remove(name, [id]) },
-      async restore(items) { if (items.length) put(items) },
+      async restore(items) { const there = new Set(list().map(x => x.id)), back = items.filter(x => !there.has(x.id)); if (back.length) engine.put(name, back as Rec[], true) },
       async removeWhere(pred) { const ids = list().filter(pred).map(x => x.id); if (ids.length) engine.remove(name, ids); return ids.length },
       async seed(items, keepIds) {
         const add: Rec[] = [], ids = (c: CollectionName) => new Set(engine.list(c).map(x => x.id)), have = ids(name)

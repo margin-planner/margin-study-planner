@@ -1,4 +1,4 @@
-# Deployment checklist
+# Production deployment runbook
 
 For releasing Margin 2.0. **Nothing here has been done.** Do the steps in this order; stop at the first one that doesn't give the expected result.
 Never put a key or password in this repository, an issue or a chat.
@@ -57,6 +57,7 @@ It is safe to pause here for days: the current site works with the new database.
 - [ ] Flight mode, add a task, back online: it arrives.
 - [ ] Response headers of the page contain `content-security-policy`. Settings → Data → Download works.
 - [ ] Delete a test account: it is gone in Supabase.
+- [ ] `node scripts/health.mjs`: six times `ok`. GitHub → Actions → "Watch the live site" → Run workflow: green.
 - [ ] Next day: `backup.mjs status` says the newest backup is intact; Resend's log shows no bounces.
 
 ## 8. If something is wrong
@@ -69,4 +70,13 @@ It is safe to pause here for days: the current site works with the new database.
 | Data is wrong or missing | Don't try to repair it by hand. [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md), "When something goes wrong" |
 
 ## 9. Watching it
-There is no error reporting service: Margin sends nothing about its users anywhere. Look weekly at Supabase → Reports and Auth logs, Vercel → Deployments, and the backup status.
+Margin sends nothing about its users anywhere, so no outside error service is used. Instead:
+
+| What | How | Starts |
+|---|---|---|
+| Site, program files, headers, sign-in service, database refuses strangers | `.github/workflows/watch.yml`, every 6 hours, runs `scripts/health.mjs`. GitHub sends an email when it fails | By itself with the merge into `main` |
+| Crashes, failed sync, sign-in errors, full storage | Noted on the device, codes only. The person copies them: Settings → Data → Problem report | With 2.0 |
+| Errors in Auth and the database, load, size | Supabase → Logs and Reports: daily in the first 10 days, then weekly | By hand |
+| Backups | `backup.mjs status` | By hand, or in the daily task |
+
+If this isn't enough later: a small table in Margin's own database for these codes, never an outside service with contents. Serious cases: [INCIDENT_RECOVERY.md](INCIDENT_RECOVERY.md).

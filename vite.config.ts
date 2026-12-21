@@ -33,6 +33,7 @@ function checkKeys(mode: string) {
 // who sign in, and the landing page and its 3D scene load on their own.
 export default defineConfig(({ mode }) => { checkKeys(mode); return {
   base: './',
+  define: { __VERSION__: JSON.stringify(`${(JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version} ${process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local'}`) },
   plugins: [react(), tailwindcss(), serviceWorker()],
   build: { target: 'es2022', cssCodeSplit: true, chunkSizeWarningLimit: 950,
     // Dozens of tiny files are slow on phones: keep the icons together, and the parts every planner page shares.
