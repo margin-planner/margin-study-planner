@@ -43,7 +43,13 @@ async function removeWithUndo(label: string, remove: () => Promise<() => Promise
 }
 
 /** Our own messages say what is wrong; only the browser knows about a date like "12 / -- / 2026", which it would report as empty. */
-const halfTyped = (e: FormEvent) => [...(e.currentTarget as HTMLFormElement).elements].some(x => (x as HTMLInputElement).validity?.badInput)
+function wrongInput(e: FormEvent): string | undefined {
+  const fields = [...(e.currentTarget as HTMLFormElement).elements] as HTMLInputElement[]
+  if (fields.some(x => x.validity?.badInput)) return 'A date, time or number is only half filled in.'
+  // (By the attribute: a browser without date fields says "text", and lets people type anything.)
+  // The browser accepts the year 20261, but no other device could read it.
+  if (fields.some(x => x.getAttribute?.('type') === 'date' && x.value && !(/^\d{4}-\d\d-\d\d$/.test(x.value) && x.value >= '1900-01-01' && x.value <= '2200-12-31'))) return 'Check the year of the date.'
+}
 
 /** Runs a save once, however often Enter or the button is pressed, and keeps the form open if it fails. */
 function useSave(setErr: (m?: string) => void) {
@@ -69,7 +75,7 @@ export function TaskForm({ open, onClose, task, defaults }: { open: boolean; onC
   useEffect(() => { if (open) { setErr(undefined); setF(task ? { title: task.title, notes: task.notes ?? '', subjectId: task.subjectId, priority: task.priority, category: task.category, dueDate: task.dueDate, dueTime: task.dueTime ?? '', estimateMinutes: task.estimateMinutes, repeat: task.repeat, repeatUntil: task.repeatUntil } : { ...blank, ...defaults, notes: defaults?.notes ?? '', dueTime: defaults?.dueTime ?? '' }) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (halfTyped(e)) return setErr('A date, time or number is only half filled in.')
+    const wrong = wrongInput(e); if (wrong) return setErr(wrong)
     if (!f.title.trim()) return setErr('Give the task a title.')
     if (f.repeat && f.repeatUntil && f.dueDate && f.repeatUntil < f.dueDate) return setErr('“Until” needs to be on or after the due date.')
     const repeat = f.dueDate ? f.repeat : undefined
@@ -116,7 +122,7 @@ export function EventForm({ open, onClose, event, defaults }: { open: boolean; o
   useEffect(() => { if (open) { setErr(undefined); setF(event ? { title: event.title, type: event.type, date: event.date, allDay: event.allDay, start: event.start ?? '09:00', end: event.end ?? '10:00', subjectId: event.subjectId, location: event.location ?? '', notes: event.notes ?? '' } : { ...blank, ...defaults, location: defaults?.location ?? '', notes: defaults?.notes ?? '', start: defaults?.start ?? '09:00', end: defaults?.end ?? '10:00' }) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (halfTyped(e)) return setErr('A date, time or number is only half filled in.')
+    const wrong = wrongInput(e); if (wrong) return setErr(wrong)
     if (!f.title.trim()) return setErr('Give the event a title.')
     if (!f.date) return setErr('Choose a date.')
     if (!f.allDay && (!f.start || !f.end)) return setErr('Choose a start and an end time, or tick “All day”.')
@@ -160,7 +166,7 @@ export function SlotForm({ open, onClose, slot, defaults }: { open: boolean; onC
   const clash = !err && toMinutes(f.end) > toMinutes(f.start) ? slots.find(s => s.id !== slot?.id && s.weekday === f.weekday && toMinutes(s.start) < toMinutes(f.end) && toMinutes(f.start) < toMinutes(s.end)) : undefined
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (halfTyped(e)) return setErr('A date, time or number is only half filled in.')
+    const wrong = wrongInput(e); if (wrong) return setErr(wrong)
     if (!f.title.trim()) return setErr('Give the slot a title.')
     if (!f.start || !f.end) return setErr('Choose a start and an end time.')
     if (toMinutes(f.end) <= toMinutes(f.start)) return setErr('The end time needs to be after the start time.')
@@ -196,7 +202,7 @@ export function SessionForm({ open, onClose, session, defaults }: { open: boolea
   useEffect(() => { if (open) { setErr(undefined); setF(session ? { title: session.title, subjectId: session.subjectId, date: session.date, start: session.start ?? '', plannedMinutes: session.plannedMinutes, minutesDone: Math.round(session.actualSeconds / 60), notes: session.notes ?? '' } : { ...blank, ...defaults, start: defaults?.start ?? '', notes: defaults?.notes ?? '', minutesDone: 0 }) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (halfTyped(e)) return setErr('A date, time or number is only half filled in.')
+    const wrong = wrongInput(e); if (wrong) return setErr(wrong)
     if (!f.title.trim()) return setErr('Give the session a title.')
     if (!f.date) return setErr('Choose a date.')
     if (!(f.plannedMinutes >= 1 && f.plannedMinutes <= 1440)) return setErr('Planned length must be between 1 minute and 24 hours.')
@@ -235,7 +241,7 @@ export function SubjectForm({ open, onClose, subject }: { open: boolean; onClose
   useEffect(() => { if (open) { setErr(undefined); setF(subject ? { name: subject.name, code: subject.code ?? '', description: subject.description ?? '', color: subject.color, weeklyHours: subject.weeklyTargetMinutes / 60, importance: subject.importance ?? 2 } : blank) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (halfTyped(e)) return setErr('A date, time or number is only half filled in.')
+    const wrong = wrongInput(e); if (wrong) return setErr(wrong)
     if (!f.name.trim()) return setErr('Give the subject a name.')
     if (subjects.some(s => s.id !== subject?.id && s.name.toLowerCase() === f.name.trim().toLowerCase())) return setErr('You already have a subject with that name.')
     const data = { name: f.name.trim(), code: f.code.trim() || undefined, description: f.description.trim() || undefined, color: f.color, weeklyTargetMinutes: Math.min(10_080, Math.max(0, Math.round(f.weeklyHours * 60))), importance: f.importance === 2 ? undefined : f.importance }
@@ -274,7 +280,7 @@ export function GoalForm({ open, onClose, goal, defaults }: { open: boolean; onC
   useEffect(() => { if (open) { setErr(undefined); setF(goal ? { title: goal.title, period: goal.period, target: goal.target, progress: goal.progress, unit: goal.unit, dueDate: goal.dueDate, subjectId: goal.subjectId } : { ...blank, ...defaults }) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (halfTyped(e)) return setErr('A date, time or number is only half filled in.')
+    const wrong = wrongInput(e); if (wrong) return setErr(wrong)
     if (!f.title.trim()) return setErr('Describe the goal.')
     if (!(f.target > 0 && f.target <= 1e9)) return setErr('The target must be more than 0.')
     const periodStart = !goal || goal.period === f.period ? goal?.periodStart : periodStartFor(f.period, today(), getSettings().weekStartsOn)

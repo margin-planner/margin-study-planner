@@ -13,6 +13,21 @@ Never put a key or password in this repository, an issue or a chat.
 | Live address | `margin-study-planner-pied.vercel.app` is written in `src/lib/live.ts`. If Vercel ever gives the site another `vercel.app` address, change it there first, or accounts are off on the new one. A domain of your own needs no change |
 | Routes, API, server settings | None. Pages are `#` addresses; there is no server code |
 
+## Where things stand (checked on 23 December 2026)
+| | Seen | How |
+|---|---|---|
+| Live site and database | Up, version before 2.0, visitors refused | `scripts/health.mjs`, asks only what any visitor can ask |
+| Vercel variables | "Production and Preview" on 21 December; not looked at since, the login had run out | **P3 open** |
+| Protection of `main` | None, no ruleset | GitHub's public API. **P4 open** |
+| Live schema | Identical to `0001` on 21 December, read-only | P10 repeats it |
+| Real backup, practice restore | None | **P6, P7 open** |
+| Email provider, domain, DNS, delivery | Nothing chosen, nothing sent | **P8 open** |
+| Monitoring | Ready, starts with the merge | Section 9 |
+| Going back | Tested on isolated databases; Vercel's "Promote" never tried | Section 8 |
+| Real phones | Never | **P9 open** |
+
+**Approval gates:** (1) commit and push, (2) settings of Vercel, GitHub and Supabase, (3) live migrations, (4) merge, which deploys. Each needs the owner's own yes; none follows from another.
+
 # A. Preparation
 Any day, in this order. Nothing here changes the live site or its database, except P8, which changes sign-in emails.
 

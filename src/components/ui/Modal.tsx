@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { X } from 'lucide-react'
+import { holdBack } from '../../lib/back'
 import { ease } from '../../lib/motion'
 import { IconButton, cx } from '.'
 
@@ -15,7 +16,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
 }) {
   const panel = useRef<HTMLDivElement>(null), typed = useRef(false), [asking, setAsking] = useState(false)
   /** Closing by accident (outside, Escape, the cross) must not throw away what was typed. "Cancel" is a clear choice and closes at once. */
-  const leave = () => { if (typed.current) setAsking(true); else onClose() }
+  const leave = () => { if (typed.current) { setAsking(true); return false } onClose(); return true }
   const close = useRef(leave)
   useEffect(() => { close.current = leave })
   useEffect(() => { if (open) { typed.current = false; setAsking(false) } }, [open])
@@ -25,6 +26,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
     // Not when the person was quicker and is already in another field: their typing would land in the wrong one.
     const t = setTimeout(() => { const p = panel.current; if (!p?.contains(document.activeElement)) (p?.querySelector<HTMLElement>('[data-autofocus]') ?? p?.querySelector<HTMLElement>('input, select, textarea') ?? p?.querySelector<HTMLElement>('button'))?.focus() }, 30)
     const me = {}; stack.push(me); document.body.style.overflow = 'hidden'
+    const release = holdBack(() => close.current())
     const onKey = (e: KeyboardEvent) => {
       if (stack.at(-1) !== me) return
       if (e.key === 'Escape') { e.stopImmediatePropagation(); close.current() }
@@ -37,7 +39,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
       }
     }
     document.addEventListener('keydown', onKey)
-    return () => { clearTimeout(t); document.removeEventListener('keydown', onKey); stack.splice(stack.indexOf(me), 1); if (!stack.length) document.body.style.overflow = ''; prev?.focus?.() }
+    return () => { release(); clearTimeout(t); document.removeEventListener('keydown', onKey); stack.splice(stack.indexOf(me), 1); if (!stack.length) document.body.style.overflow = ''; prev?.focus?.() }
   }, [open])   // (not onClose: it changes on every render, and re-running this would steal the focus while typing)
 
   return createPortal(

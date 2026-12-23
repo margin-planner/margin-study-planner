@@ -31,7 +31,8 @@ It can come back when the WebKit bug is fixed.
 | Safari on a phone freezes background tabs | Another tab goes on syncing after 20 seconds (`one-tab.ts`); a page brought back by "Back" looks for changes at once | Two tabs, switch apps for some minutes, come back |
 | Notch and home bar | The page uses the whole screen and keeps clear of both | Upright and sideways, in Safari and from the home screen |
 | Zooming into fields | Fields have 16 px text on phones | Tap into every kind of field |
-| The keyboard covers half the screen | Dialogs are limited to the visible height | New task with the keyboard open: can "Add task" be reached? |
+| "Back" by swiping from the edge | Closes an open dialog first, and asks if something was typed (`src/lib/back.ts`) | Swipe back with a half-filled form open |
+| The keyboard covers half the screen | Dialogs are limited to the visible height; on Android the page shrinks above the keyboard | New task with the keyboard open: can "Add task" be reached? |
 | The installed app has its own storage, separate from Safari | A guest's planner does not come along | Sign in, or take it along with a backup file |
 | Notifications | Only in the installed app, and only while it is open | Settings → Reminders |
 | Flight mode, weak connection | "Offline" at once, work is sent later | Rows 6, 7 and 12 in [CROSS_DEVICE_TESTING.md](CROSS_DEVICE_TESTING.md) |

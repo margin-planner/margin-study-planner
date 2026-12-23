@@ -121,6 +121,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: clip;
+  overflow-wrap: anywhere;   /* a pasted link has no spaces and would stretch the page */
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);   /* the notch of a phone held sideways */
 }
 ::selection { background: var(--accent-soft); color: var(--ink); }
@@ -155,10 +156,13 @@ textarea.field { height: auto; padding: 10px 12px; resize: vertical; }
 
 /* custom checkbox used for task completion */
 .check {
+  position: relative;
   appearance: none; -webkit-appearance: none; width: 20px; height: 20px; flex: none; border-radius: 7px;
   border: 1.5px solid var(--line-strong); background: var(--surface); display: inline-grid; place-items: center; cursor: pointer;
   transition: background .2s var(--ease-out-expo), border-color .2s, transform .2s var(--ease-out-expo);
 }
+/* A finger needs more room than the box shows. */
+.check::before { content: ''; position: absolute; inset: -11px; }
 .check:hover { border-color: var(--accent); }
 .check:active { transform: scale(.88); }
 .check:checked { background: var(--accent); border-color: var(--accent); }

@@ -1,4 +1,4 @@
-# Security audit, 21 December 2026
+# Security audit, 21 to 23 December 2026
 
 Scope: the code on `margin-2.0`, migrations `0001` to `0004` on an isolated Postgres 17.12, the live project's public side (read-only), and the settings pages of Vercel (read-only).
 Not in scope: the inside of Supabase and Vercel; no outside tester was involved.
@@ -14,6 +14,8 @@ No way was found to read, change or delete another person's data. Two findings n
 | S4 | The sign-in and the working copy lie unencrypted in the browser's storage | Low, known | Usual for apps without a server. Sign out on shared computers |
 | S5 | Anybody can have sign-in emails sent to any address, up to Supabase's hourly limit | Low, known | CAPTCHA would need support in Margin first ([EMAIL.md](EMAIL.md)) |
 | S6 | No second factor, no limit on requests per person beyond Supabase's | Low, known | Accepted for 2.0 |
+
+Added on 23 December 2026: both launch checks compare every access rule as a whole. A test damages each of the 32 rules in every way that matters (too wide, turned round, condition missing) on the old and the new structure, about 380 times; all are noticed.
 
 ## What was checked
 | Area | How | Result |

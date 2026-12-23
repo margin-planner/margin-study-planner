@@ -19,6 +19,7 @@ How to do each step: [PRODUCTION_DEPLOYMENT_RUNBOOK.md](PRODUCTION_DEPLOYMENT_RU
 | All pages open, nothing cut off, notch and home bar free | | | | | |
 | Sign in with a code from the phone's own mail app | | | | | |
 | New task with the keyboard open: can it be saved? | | | | | |
+| Back button or swipe with a half-filled form: it asks | | | | | |
 | Timer runs on while the screen is locked | | | | | |
 | Flight mode, add, restart, back online: it arrives | | | | | |
 | Change on another device appears within a minute | | | | | |

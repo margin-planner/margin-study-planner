@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { BarChart3, BookOpen, CalendarDays, CircleCheck, Ellipsis, LayoutGrid, Moon, Search, Settings2, Sun, Table2, Target, Timer, X } from 'lucide-react'
+import { holdBack } from '../lib/back'
 import { navigate, type AppRoute } from '../lib/router'
 import { page } from '../lib/pages'
 import { Logo, LogoMark } from '../components/brand/Logo'
@@ -38,7 +39,8 @@ export default function AppShell({ route }: { route: AppRoute }) {
   const [more, setMore] = useState(false)
   const main = useRef<HTMLElement>(null)
 
-  useEffect(() => { main.current?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); setMore(false); document.title = `${NAV.find(n => n.route === route)!.label} · Margin` }, [route])
+  useEffect(() => { const at = document.activeElement; if (!(at?.matches('input, textarea, select') && main.current?.contains(at))) main.current?.focus({ preventScroll: true });   // (not when somebody is typing there already)
+    window.scrollTo({ top: 0 }); setMore(false); document.title = `${NAV.find(n => n.route === route)!.label} · Margin` }, [route])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement)?.closest('input, textarea, select, [contenteditable]')
@@ -169,6 +171,7 @@ function TimerPill({ compact }: { compact: boolean }) {
 }
 
 function MoreSheet({ open, onClose, route }: { open: boolean; onClose: () => void; route: AppRoute }) {
+  useBack(open, onClose)
   return (
     <AnimatePresence>
       {open && (
@@ -188,12 +191,20 @@ function MoreSheet({ open, onClose, route }: { open: boolean; onClose: () => voi
   )
 }
 
+/** Back closes it. */
+function useBack(open: boolean, onClose: () => void) {
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
+  useEffect(() => open ? holdBack(() => { close.current(); return true }) : undefined, [open])
+}
+
 /** ⌘K search across every collection plus page jumps. */
 function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const tasks = useCollection('tasks'), subjects = useCollection('subjects'), events = useCollection('events'), sessions = useCollection('sessions'), goals = useCollection('goals'), slots = useCollection('timetable')
   const input = useRef<HTMLInputElement>(null)
+  useBack(open, onClose)
   useEffect(() => { if (open) { setQ(''); setSel(0); setTimeout(() => input.current?.focus(), 20) } }, [open])
   const results = useMemo(() => {
     const s = q.trim().toLowerCase()

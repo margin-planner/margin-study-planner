@@ -45,7 +45,9 @@ For what a stand-in can't prove. After the migrations and email are set up; firs
 | 16 | Edit a task offline, close the browser completely, open it again, go online | The edit is there and arrives | |
 | 17 | Settings → Data → Download, reset, Import the file | Everything back, a second import adds nothing | |
 | 18 | Settings → Data → Problem report → Copy, paste it somewhere | Codes and the browser only, nothing you typed | |
+| 19 | Press or swipe Back with a dialog open, once empty, once with text typed | It closes; with text it asks first | |
+| 20 | A long link as the title of a task | No page moves sideways | |
 
-**How long:** about 40 minutes per phone, 20 per computer. Use two test accounts, never your own. For each device: rows 1, 2, 4 to 10, 12, 14 to 18; row 3 with an account from before 2.0, row 11 last.
+**How long:** about 40 minutes per phone, 20 per computer. Use two test accounts, never your own. For each device: rows 1, 2, 4 to 10, 12, 14 to 18; row 3 with an account from before 2.0, row 11 last; 19 and 20 on every phone.
 
 Devices: Chrome, Firefox, Edge and Safari on computers; Chrome on Android; Safari on iPhone and iPad.

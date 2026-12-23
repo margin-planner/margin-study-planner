@@ -23,6 +23,7 @@
 - Changing the email address of an account isn't possible in the app.
 
 ## Features
+- After jumping to another page from inside a dialog, one press of Back can do nothing.
 - Reminders only while Margin is open.
 - Imported calendars: daily and weekly repeats for 200 days; of other repeats only the first date. Exported files don't update by themselves.
 - Repeating tasks show one open occurrence at a time.

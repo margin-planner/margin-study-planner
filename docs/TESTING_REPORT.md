@@ -3,11 +3,11 @@
 ## Automatic tests
 | Set | Number | Where it ran |
 |---|---|---|
-| Rules, sync engine, storage, reports, watch job | 107 | This PC, and GitHub in two time zones |
-| Database: access, limits, migrations, going back, backup | 73 | Real Postgres 17.12 on this PC, Postgres 17 on GitHub |
-| Chrome | 71, incl. 1 for a database without `0004` | This PC and GitHub |
-| Firefox | 53 | GitHub (Windows blocks the test version on this PC) |
-| WebKit, desktop and phone size | 54 | This PC and GitHub |
+| Rules, sync engine, storage, reports, watch job | 108 | This PC, and GitHub in two time zones |
+| Database: access, limits, migrations, going back, backup | 74 | Real Postgres 17.12 on this PC, Postgres 17 on GitHub |
+| Chrome | 75, incl. 1 for a database without `0004` | This PC and GitHub |
+| Firefox | 56 | GitHub (Windows blocks the test version on this PC). **Not run yet with the changes of 23 December**; 53 of 53 on `4d4ff33` |
+| WebKit, desktop and phone size | 58 | This PC and GitHub |
 
 Numbers and results of the latest run: the checks shown on the commit. Tests are never repeated automatically. On this PC a full WebKit run in one go becomes slower and slower until some tests run out of time (also tests without any sync; short runs of the old and the new version are equally fast); in four parts (`--shard=1/4` …) all 54 pass. GitHub runs them in one go.
 
@@ -32,6 +32,15 @@ Numbers and results of the latest run: the checks shown on the commit. Tests are
 | Sessions with an odd length (37 minutes) or over 12 hours couldn't be edited | Medium |
 | One Escape closed two dialogs; ticking off a task in the subject window counted as typing; a chosen priority was thrown away without asking | Low |
 
+### Found on 23 December 2026, fixed with tests
+| Fault | Weight |
+|---|---|
+| The Back button on a phone left the page while a form was open and threw away what was typed | High |
+| A mistyped year (20261) was saved and "synced", but the task then disappeared on every other device. Now refused in forms; a record that already has an impossible optional value is shown without it instead of not at all | High |
+| Text without spaces, like a pasted link as a title, stretched whole pages (3,637 px too wide on a 320 px phone) | High on phones |
+| The check after the migrations let through a rule without a condition. Harmless for secrecy (nobody sees anything), but people would have been locked out | Medium |
+| The tick box reacted only on its own 20 px | Low |
+
 ## Speed
 | Measured on this PC, 21 December 2026 | |
 |---|---|
@@ -41,10 +50,14 @@ Numbers and results of the latest run: the checks shown on the commit. Tests are
 | Signed in, 9,000 records on a new device (test server on the same PC) | arrive in 0.6 s, 11 requests, 4.3 MB before compression; no requests while idle |
 | Adding a task, signed in | shown after 0.3 s, in the account after 0.5 s |
 | 1,000 changes made offline | sent in 1.1 s; the page stays usable meanwhile (0.24 s per further task) |
+| First opening on a simulated slow phone, compressed as on Vercel | landing 2.9 to 3.9 s with 314 kB, Overview 2.3 to 3.5 s with 191 kB. Most of it is work for the processor. Splitting the files differently was tried and was slower (Overview 214 kB), so it stayed as it was |
+| Plans of the app's requests, 300,000 tasks, 1,000 people | all by index, none reads a whole table: 0.1 to 5 ms, `sync_state()` 13 ms on the first call |
 | 300,000 records | backup 6 s, checked restore 17 s |
 | First opening on a simulated slow phone, files not compressed (Vercel compresses) | landing 6.6 s, Overview 5.4 s; the version from before this round, measured side by side: the same |
 
 More: [DATABASE_ARCHITECTURE.md](DATABASE_ARCHITECTURE.md).
+
+**Not explained:** "switching accounts" failed once in WebKit on 23 December (a new task didn't appear within 8 seconds) and then passed 67 times. If it comes back, the failed test's screenshot and trace are the place to look.
 
 ## Not tested
 Real Safari, iPhone, iPad and Android; real emails; the live site with 2.0; the migrations on the live project; a restore into a real Supabase project; a screen reader; many real people at once.

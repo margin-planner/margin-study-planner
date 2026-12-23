@@ -31,6 +31,20 @@ const report = async (d: Db) => JSON.parse((await d.query<{ report: string }>(fi
 
 /** The right number of policies, but one lets in everybody who is signed in. */
 const loosen = "do $$ declare p text; begin select policyname into p from pg_policies where tablename = 'goals' and cmd = 'SELECT'; execute format('alter policy %I on public.goals using (auth.uid() is not null)', p); end $$"
+/** One damaged version of every rule, on every table: too wide, turned round, or with its condition missing. */
+it('both checks notice every damaged access rule, on every table and for every kind of request', async () => {
+  const old = await database(1), now = await database(); let tried = 0
+  for (const [d, check] of [[old, 'before_migrations'], [now, 'after_migrations']] as const) {
+    const third = async () => (await d.query<{ n: number; result: string }>(file(`checks/${check}.sql`))).rows.find(r => r.n === 3)!.result; expect(await third()).toBe('ok')
+    const rules = (await d.query<{ t: string; name: string; cmd: string }>("select tablename t, policyname name, cmd from pg_policies where schemaname = 'public'")).rows; expect(rules).toHaveLength(32)
+    for (const { t, name, cmd } of rules) {
+      const own = t === 'profiles' ? 'id' : 'user_id', sides = cmd === 'INSERT' ? ['with check'] : cmd === 'UPDATE' ? ['using', 'with check'] : ['using'], new_ = `drop policy "${name}" on public.${t}; create policy "${name}" on public.${t} for ${cmd} to authenticated`
+      for (const harm of [...sides.flatMap(s => ['true', 'auth.uid() is not null', `${own} <> auth.uid()`, `${own} = auth.uid() or true`].map(r => `alter policy "${name}" on public.${t} ${s} (${r})`)), new_, ...(cmd === 'UPDATE' ? [`${new_} using (${own} = (select auth.uid()))`] : [])]) { await d.exec('begin'); await d.exec(harm); expect(await third(), harm).toBe('NOT OK'); await d.exec('rollback'); tried++ }
+    }
+  }
+  expect(tried).toBeGreaterThan(350)
+})
+
 const verdict = async (d: Db) => (await d.query<{ what: string; result: string }>(file('checks/after_migrations.sql'))).rows
 
 it('the check to run after the migrations is all "ok" then, and notices what is missing or was changed', async () => {

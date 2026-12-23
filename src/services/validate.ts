@@ -53,7 +53,7 @@ function check<K extends CollectionName>(name: K, value: unknown): Checked<Colle
   for (const [key, f] of Object.entries(FIELDS[name])) {
     const v = from[key]
     if (v === undefined || v === null) { if (f.optional) continue; return { ok: false, why: `“${key}” is missing` } }
-    if (!f.check(v)) return { ok: false, why: `“${key}” isn't valid` }
+    if (!f.check(v)) { if (!sizes && f.optional) continue; return { ok: false, why: `“${key}” isn't valid` } }   // (stored: better a task without its impossible date than no task)
     out[key] = v
   }
   const start = out.start as string | undefined, end = out.end as string | undefined

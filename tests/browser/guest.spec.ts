@@ -86,6 +86,28 @@ test('forms: unusual but valid numbers can be saved, half a date is not lost sil
   await page.getByLabel('Title').fill('dated'); const due = page.getByLabel('Due date'); await due.fill(''); await due.focus(); await page.keyboard.type('12')   // only the first part
   if (await due.evaluate(e => (e as HTMLInputElement).validity.badInput)) { await page.getByRole('button', { name: 'Add task' }).click(); await expect(page.getByRole('alert')).toContainText('only half filled in') }
 })
+test('Back closes a dialog, asks before throwing away what was typed, and then goes back as usual', async ({ page }) => {
+  await visit(page, 'overview'); await page.evaluate(() => { location.hash = 'tasks' }); await expect(page.locator('h1')).toHaveText('Tasks'); const add = page.getByRole('button', { name: 'New task' }).first(), d = page.getByRole('dialog'), back = () => page.evaluate(() => history.back())
+  await add.click(); await expect(d).toBeVisible(); await back(); await expect(d).toHaveCount(0); await expect(page.locator('h1')).toHaveText('Tasks')
+  await add.click(); await page.getByLabel('Title').fill('long text'); await back(); await expect(page.getByText('Discard what you typed?')).toBeVisible(); await expect(page.getByLabel('Title')).toHaveValue('long text'); await back(); await expect(d).toBeVisible(); await page.getByRole('button', { name: 'Keep editing' }).click()
+  await page.getByRole('button', { name: 'Add task' }).click(); await expect(d).toHaveCount(0); await expect(page.getByRole('checkbox', { name: 'Complete: long text' })).toBeVisible()
+  await add.click(); await page.getByRole('button', { name: 'Cancel' }).click(); await expect(d).toHaveCount(0); await page.waitForTimeout(200); await back(); await expect(page.locator('h1')).not.toHaveText('Tasks'); expect(page.url()).toMatch(/#overview$/)   // closed in other ways: no extra press needed
+  await page.evaluate(() => history.forward()); await expect(page.locator('h1')).toHaveText('Tasks'); await expect(d).toHaveCount(0)
+  await page.keyboard.press('Control+k'); await expect(page.getByRole('combobox', { name: 'Search' })).toBeVisible(); await back(); await expect(page.getByRole('combobox', { name: 'Search' })).toHaveCount(0); await expect(page.locator('h1')).toHaveText('Tasks')
+  await add.click(); await page.reload(); await expect(page.locator('h1')).toHaveText('Tasks'); await expect(d).toHaveCount(0)
+})
+test('a mistyped year is refused, because no other device could read it', async ({ page }) => {
+  await visit(page, 'tasks'); await page.getByRole('button', { name: 'New task' }).first().click(); await page.getByLabel('Title').fill('essay'); for (const y of ['0026-01-05', '2201-01-05']) { await page.getByLabel('Due date').fill(y); await page.getByRole('button', { name: 'Add task' }).click(); await expect(page.getByRole('alert')).toContainText('Check the year') }
+  await page.getByLabel('Due date').fill('2027-01-05'); await page.getByRole('button', { name: 'Add task' }).click(); await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+test('long texts without a space, like a pasted link, never stretch a page', async ({ page }) => {
+  test.slow(); const link = 'https://school.example/' + 'a1b2c3d4'.repeat(22), wide: string[] = []
+  await page.addInitScript(W => { if (location.protocol === 'about:' || localStorage.getItem('margin:v1:tasks')) return; const at = new Date().toISOString(), n = new Date(), day = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`, b = { origin: 'user', createdAt: at, updatedAt: at }, put = (k: string, d: unknown) => localStorage.setItem('margin:v1:' + k, JSON.stringify({ v: 1, savedAt: '', data: d })), S = W.slice(0, 80), id = () => crypto.randomUUID()
+    put('subjects', [{ ...b, id: 's', name: S, code: S.slice(0, 40), description: W + W, color: '#112233', weeklyTargetMinutes: 10080 }]); put('tasks', [{ ...b, id: id(), subjectId: 's', title: W, notes: W, priority: 'urgent', category: 'exam-prep', dueDate: day, dueTime: '23:59', completed: false, estimateMinutes: 6000 }]); put('timetable', [{ ...b, id: id(), subjectId: 's', title: W, kind: 'class', weekday: n.getDay(), start: '00:00', end: '23:59', location: W }])
+    put('events', [{ ...b, id: id(), subjectId: 's', title: W, type: 'exam', date: day, allDay: false, start: '09:00', end: '10:00', location: W, notes: W }]); put('sessions', [{ ...b, id: id(), subjectId: 's', title: W, date: day, plannedMinutes: 1440, actualSeconds: 604800, status: 'completed', completedAt: at }, { ...b, id: id(), title: W, date: day, plannedMinutes: 50, actualSeconds: 0, status: 'planned' }]); put('goals', [{ ...b, id: id(), subjectId: 's', title: W, period: 'long-term', target: 1e9, progress: 1, unit: S.slice(0, 40), completed: false, dueDate: day }]) }, link)
+  await visit(page, 'overview'); for (const w of [320, 844, 1280]) { await page.setViewportSize({ width: w, height: w === 844 ? 390 : 800 }); for (const r of ['overview', 'tasks', 'timetable', 'calendar', 'sessions', 'subjects', 'goals', 'analytics']) { await go(page, r); await page.waitForTimeout(250); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 0) wide.push(`${r} at ${w}: ${over}px`) } }
+  expect(wide).toEqual([])
+})
 test('someone quicker than an opening dialog keeps their field: the text for Notes never lands in the title', async ({ page }) => {
   await visit(page, 'tasks'); await quickAdd(page, 'essay')
   expect(await page.evaluate(async () => {

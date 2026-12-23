@@ -29,6 +29,7 @@ export function Welcome() {
   const finish = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
+    if (due && !(due >= '1900-01-01' && due <= '2200-12-31' && due.length === 10)) { toast('Check the year of the date.'); return setStep(1) }
     setBusy(true)
     try {
       if (clear && sample) await removeSampleData()
