@@ -53,7 +53,7 @@ test('backup: download, reset, import; importing twice adds nothing; bad files a
   await pick('evil.json', JSON.stringify({ app: 'margin', version: 1, data: { tasks: [{ id: '1', title: 5 }] } })); await expect(page.getByText('1 not valid, so left out:')).toBeVisible()
 })
 test('problem report: can be copied and holds nothing from the planner', async ({ page, browserName }) => {
-  await visit(page, 'tasks'); await quickAdd(page, 'secret plan'); await page.evaluate(() => { void Promise.reject(new TypeError('secret plan')) }); await go(page, 'preferences')
+  await visit(page, 'tasks'); await quickAdd(page, 'secret plan'); await page.evaluate(() => { void Promise.reject(new TypeError('secret plan')) }); await expect.poll(async () => (await stored(page, 'problems'))?.length).toBe(1); await go(page, 'preferences')   // (the browser reports a rejection a moment later)
   await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { (window as { copied?: string }).copied = t } } }) }); await page.getByRole('button', { name: 'Copy', exact: true }).click(); await expect(page.getByText('Report copied')).toBeVisible()
   const t = await page.evaluate(() => (window as { copied?: string }).copied!); expect(t).toMatch(/^Margin 2\.0\.0/); expect(t, browserName).toContain('crash TypeError'); expect(t).not.toContain('secret')
 })
@@ -107,6 +107,10 @@ test('long texts without a space, like a pasted link, never stretch a page', asy
     put('events', [{ ...b, id: id(), subjectId: 's', title: W, type: 'exam', date: day, allDay: false, start: '09:00', end: '10:00', location: W, notes: W }]); put('sessions', [{ ...b, id: id(), subjectId: 's', title: W, date: day, plannedMinutes: 1440, actualSeconds: 604800, status: 'completed', completedAt: at }, { ...b, id: id(), title: W, date: day, plannedMinutes: 50, actualSeconds: 0, status: 'planned' }]); put('goals', [{ ...b, id: id(), subjectId: 's', title: W, period: 'long-term', target: 1e9, progress: 1, unit: S.slice(0, 40), completed: false, dueDate: day }]) }, link)
   await visit(page, 'overview'); for (const w of [320, 844, 1280]) { await page.setViewportSize({ width: w, height: w === 844 ? 390 : 800 }); for (const r of ['overview', 'tasks', 'timetable', 'calendar', 'sessions', 'subjects', 'goals', 'analytics']) { await go(page, r); await page.waitForTimeout(250); const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 0) wide.push(`${r} at ${w}: ${over}px`) } }
   expect(wide).toEqual([])
+})
+test('someone who types the moment a page appears keeps the focus, and Enter adds the task', async ({ page }) => {
+  await page.addInitScript(() => new MutationObserver((_, o) => { const box = document.querySelector<HTMLInputElement>('input[aria-label="Quick add task"]'); if (box) { o.disconnect(); box.focus() } }).observe(document, { childList: true, subtree: true }))
+  await visit(page, 'tasks'); await page.waitForTimeout(300); await expect(page.getByLabel('Quick add task')).toBeFocused(); await page.keyboard.type('quick one'); await page.keyboard.press('Enter'); await expect(page.getByRole('checkbox', { name: 'Complete: quick one' })).toBeVisible()
 })
 test('someone quicker than an opening dialog keeps their field: the text for Notes never lands in the title', async ({ page }) => {
   await visit(page, 'tasks'); await quickAdd(page, 'essay')

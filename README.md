@@ -89,6 +89,7 @@ own-row policies for new tables, extend `tests/db/`, run `npm test`, then run th
 | [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md) | What Margin can't do, or not well |
 | [SAFARI](docs/SAFARI.md) | Safari and iPhone: what is prepared, what must be tried on a real device |
 | [SECURITY_AUDIT](docs/SECURITY_AUDIT.md), [TESTING_REPORT](docs/TESTING_REPORT.md) | What was checked, with which result |
+| [TEST_PROJECT](docs/TEST_PROJECT.md), [DEVICE_TEST_GUIDE](docs/DEVICE_TEST_GUIDE.md) | The second Supabase project; trying Margin on a phone |
 | [INCIDENT_RECOVERY](docs/INCIDENT_RECOVERY.md) | When something serious happens |
 | [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | Messages and problems, what they mean and what to do |
 | [BACKUP_AND_RECOVERY](docs/BACKUP_AND_RECOVERY.md) | Our own backups, and getting everything back |

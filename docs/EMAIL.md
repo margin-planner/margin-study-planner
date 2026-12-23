@@ -18,14 +18,20 @@
   Brevo and Amazon SES would also work; the steps are the same.
 
 ## Which sender
-Margin doesn't care: Supabase needs a host, a port, a user name, a password and a sender address. Limits change, check them on the provider's page.
+**Recommendation: Resend.** It is free for this size, needs no attention, and its three free domains leave room for a test address. Margin doesn't care: Supabase needs a host, a port, a user name, a password and a sender address, so changing later takes minutes.
 
-| | Host, port, user name | Needs a domain | Good for |
-|---|---|---|---|
-| Resend | `smtp.resend.com`, 465, `resend` | Yes | The launch. Steps below |
-| Brevo | from its SMTP page | Better with | The same |
-| Amazon SES | from its SMTP page, per region | Yes | Large numbers, more work |
-| A Gmail address made for Margin, with an "app password" | `smtp.gmail.com`, 465, the address | **No** | Trying it with a few people. Low daily limit, looks less serious, can be blocked: not for a public launch |
+| Checked on 23 December 2026 | Resend | Brevo | Postmark | Amazon SES |
+|---|---|---|---|---|
+| Free | 100 a day, 3,000 a month | 300 a day (its own pages; price page couldn't be read) | 100 a month | Nothing lasting for new customers |
+| Then | 20 $ a month for 50,000 | not verified | 15 $ a month for 10,000 | about 0.10 $ per 1,000 |
+| Own domain | Needed, 3 free | Recommended | Needed | Needed |
+| To begin | Account, DNS, key | Account, DNS, key | Account, DNS, approval | AWS account; up to 200 a day to verified addresses until a review |
+| For Margin | **Yes** | The way out if 100 a day is too little: some sources say it adds its own line to free emails | Very good delivery, free part too small | Cheapest in bulk, most work |
+| SMTP for Supabase | `smtp.resend.com`, 465, user `resend` | from its SMTP page | from its page | per region |
+
+100 a day means about 100 sign-ins a day: people stay signed in, so that is enough for some hundred regular users. A class signing up at the same hour is the limit to watch.
+Without any domain: a Gmail address made for Margin with an "app password" (`smtp.gmail.com`, 465) works for trying it with a few people, not for a public launch.
+**Password reset:** not needed, Margin has no passwords. **Verification email:** the same email as signing in.
 
 Margin itself needs no setting or environment variable for email: it all lives in Supabase. There are no passwords, so there is no password-reset email. One text serves both
 confirming a new address and signing in.

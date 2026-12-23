@@ -17,7 +17,9 @@ Never put a key or password in this repository, an issue or a chat.
 | | Seen | How |
 |---|---|---|
 | Live site and database | Up, version before 2.0, visitors refused | `scripts/health.mjs`, asks only what any visitor can ask |
-| Vercel variables | "Production and Preview" on 21 December; not looked at since, the login had run out | **P3 open** |
+| Vercel variables | Both still for "Production and Preview", names right, nothing missing or left over | Seen in Vercel. **P3 open** |
+| Vercel project | Vite, no overrides, root empty, Node 26, no functions, deploys from `main`; previews behind a login. No domain of its own | Seen in Vercel |
+| Way back | The live deployment is `margin-study-planner-w7zq0oa3f-margin25.vercel.app` (13 December, `1627d20`) | Seen in Vercel; note it again on the day |
 | Protection of `main` | None, no ruleset | GitHub's public API. **P4 open** |
 | Live schema | Identical to `0001` on 21 December, read-only | P10 repeats it |
 | Real backup, practice restore | None | **P6, P7 open** |
@@ -37,7 +39,7 @@ Any day, in this order. Nothing here changes the live site or its database, exce
 | P2 | GitHub checks | All four green on that commit |
 | P3 | Vercel: both variables for Production only | The list says "Production" twice. How: [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) |
 | P4 | Protect `main`: import `.github/rulesets/main.json` | A direct push to `main` is refused. How: same page |
-| P5 | Test project: a second free Supabase project, e.g. `margin-test`. Run `0001` to `0004`, then `after_migrations.sql` | 15 times `ok`. This is also the rehearsal of the migrations on real Supabase |
+| P5 | Test project ([TEST_PROJECT.md](TEST_PROJECT.md)). Run `0001` to `0004`, then `after_migrations.sql` | 15 times `ok`. This is also the rehearsal of the migrations on real Supabase |
 | P6 | Practise a restore: make the live backup (P7), restore it into the still empty test project | "Every table is identical to the backup." **Then delete that project**, it holds real people's data, and make a fresh one for P9 |
 | P7 | First real backup of the live database, and `drill` | "Saved and checked", "Every table is identical". How: [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md) |
 | P8 | Email sender, text, code settings, addresses | A code arrives at three addresses outside the team. How: [EMAIL.md](EMAIL.md) |

@@ -5,9 +5,9 @@
 |---|---|---|
 | Rules, sync engine, storage, reports, watch job | 108 | This PC, and GitHub in two time zones |
 | Database: access, limits, migrations, going back, backup | 74 | Real Postgres 17.12 on this PC, Postgres 17 on GitHub |
-| Chrome | 75, incl. 1 for a database without `0004` | This PC and GitHub |
-| Firefox | 56 | GitHub (Windows blocks the test version on this PC). **Not run yet with the changes of 23 December**; 53 of 53 on `4d4ff33` |
-| WebKit, desktop and phone size | 58 | This PC and GitHub |
+| Chrome | 76, incl. 1 for a database without `0004` | This PC and GitHub |
+| Firefox | 57 | GitHub (Windows blocks the test version on this PC) |
+| WebKit, desktop and phone size | 59 | This PC and GitHub |
 
 Numbers and results of the latest run: the checks shown on the commit. Tests are never repeated automatically. On this PC a full WebKit run in one go becomes slower and slower until some tests run out of time (also tests without any sync; short runs of the old and the new version are equally fast); in four parts (`--shard=1/4` …) all 54 pass. GitHub runs them in one go.
 
@@ -39,6 +39,7 @@ Numbers and results of the latest run: the checks shown on the commit. Tests are
 | A mistyped year (20261) was saved and "synced", but the task then disappeared on every other device. Now refused in forms; a record that already has an impossible optional value is shown without it instead of not at all | High |
 | Text without spaces, like a pasted link as a title, stretched whole pages (3,637 px too wide on a 320 px phone) | High on phones |
 | The check after the migrations let through a rule without a condition. Harmless for secrecy (nobody sees anything), but people would have been locked out | Medium |
+| Typing at the very moment a page appears: the page took the focus away | Medium |
 | The tick box reacted only on its own 20 px | Low |
 
 ## Speed
@@ -57,7 +58,7 @@ Numbers and results of the latest run: the checks shown on the commit. Tests are
 
 More: [DATABASE_ARCHITECTURE.md](DATABASE_ARCHITECTURE.md).
 
-**Not explained:** "switching accounts" failed once in WebKit on 23 December (a new task didn't appear within 8 seconds) and then passed 67 times. If it comes back, the failed test's screenshot and trace are the place to look.
+**Explained:** "switching accounts" failed once in WebKit on 23 December: a new task didn't appear. After loading, the page took the focus even from somebody already typing, so Enter went nowhere. Forced on purpose, the version of then fails 10 of 10 times, in Chrome too; since the fix 0 of 10. A test guards it.
 
 ## Not tested
 Real Safari, iPhone, iPad and Android; real emails; the live site with 2.0; the migrations on the live project; a restore into a real Supabase project; a screen reader; many real people at once.

@@ -23,6 +23,20 @@ Supabase's free plan has **no backups**. `scripts/backup.mjs` makes our own. **I
 Reads all tables in one read-only snapshot, so records always fit together, compresses and encrypts them (AES-256-GCM, key from your passphrase), and opens the
 finished file again to check every table's checksum before giving it its name. Password hashes and tokens are left out: people simply ask for a new code.
 
+## The short way
+`powershell -ExecutionPolicy Bypass -File scripts\setup-backup.ps1` asks for everything, makes the first backup, tries it out and offers the daily task. What you type isn't shown and stays in one file only your Windows account can open.
+Have ready: steps 1 and 2 below. Tested on 23 December 2026 with an isolated database, also with a password full of special characters; the daily task itself hasn't been tried.
+
+## Is everything in it?
+| | In the backup file | Where it comes from after a loss |
+|---|---|---|
+| All nine tables, every row, original times | Yes | – |
+| Accounts: address, id, when confirmed, sign-in method | Yes | – |
+| Codes, tokens, password hashes | No, on purpose | People ask for a new code |
+| Tables, rules, rights, functions, triggers, indexes | No | `supabase/migrations/` in Git, run first; `after_migrations.sql` proves them |
+| Sign-in and email settings, address list | No | By hand from [EMAIL.md](EMAIL.md) |
+| Variables, headers | No | Vercel; `vercel.json` in Git |
+
 ## Set up once
 1. Supabase → **Connect → Session pooler**: copy the address. Database → Settings → SSL: download the certificate.
 2. Choose a passphrase of at least 16 characters and keep it in a password manager. **Without it the files are worthless.** Don't keep it next to them.

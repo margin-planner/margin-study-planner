@@ -1,10 +1,10 @@
 # Production readiness, Margin 2.0
 
-**Verdict, 23 December 2026: the code is ready for the release decision. Margin is not ready for users** until a backup, the emails and tries on real devices exist; the migrations come right before the release.
+**Verdict, 23 December 2026 (`40b8650` and later): the code is ready for the release decision. Margin is not ready for users** until a backup, the emails and tries on real devices exist; the migrations come right before the release.
 
 | State | What |
 |---|---|
-| **Done** | Pull request, all checks green on GitHub (Chrome 71, Firefox 53, WebKit and phone size 54, unit 102, database on Postgres 17), guides, protection file for `main`, watch job |
+| **Done** | Pull request, tests ([TESTING_REPORT.md](TESTING_REPORT.md)), guides, protection file for `main`, watch job, backup setup script, provider chosen on paper, plan for the test project |
 | **Tested, not proven in production** | Sync, offline work, accounts, deletion, migrations and going back, backup and restore |
 | **Waiting for the owner** | Vercel variables, protection of `main`, database password and passphrase, test project, email service and domain, phones |
 | **Blocked by that** | First real backup, restore into real Supabase, real emails, sign-in on real devices |
