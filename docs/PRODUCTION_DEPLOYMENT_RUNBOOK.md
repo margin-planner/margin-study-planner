@@ -25,7 +25,7 @@ Never put a key or password in this repository, an issue or a chat.
 No drill, no migration.
 
 ## 3. Migrations
-- [ ] `supabase/checks/inspect.sql`: everything under `over_new_limits` is 0. Keep the result.
+- [ ] `supabase/checks/before_migrations.sql`: all 11 lines say `ok`. Then `inspect.sql`, keep the result.
 - [ ] Run `0002`, then `0003`, then `0004`, each as a whole ([MIGRATION_GUIDE.md](MIGRATION_GUIDE.md)).
 - [ ] `supabase/checks/after_migrations.sql`: all 15 lines say `ok`. `inspect.sql` again: `policies` the same, `rows` the same or grown.
 - [ ] The **current** live site still works: sign in, add, finish and undo a task.

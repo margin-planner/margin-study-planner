@@ -43,6 +43,14 @@ it('the check to run after the migrations is all "ok" then, and notices what is 
   expect(await bad()).toEqual([])
 })
 
+it('the check to run before the migrations is all "ok" on a database like the live one, and stops what would go wrong', async () => {
+  const d = await used(), bad = async () => (await d.query<{ what: string; result: string }>(file('checks/before_migrations.sql'))).rows.filter(r => r.result !== 'ok').map(r => r.what)
+  expect((await d.query(file('checks/before_migrations.sql'))).rows).toHaveLength(11); expect(await bad()).toEqual([])
+  for (const [harm, what] of [['alter table public.goals disable row level security', /nine tables/], ['drop policy if exists "none" on public.goals; do $$ declare p text; begin select policyname into p from pg_policies where tablename = \'goals\' limit 1; execute format(\'drop policy %I on public.goals\', p); end $$', /32 policies/],
+    ["update public.tasks set title = repeat('x', 201) where id = (select id from public.tasks limit 1)", /size limits/], ['drop trigger goals_updated_at on public.goals', /nine triggers/], ['delete from public.user_settings where user_id = (select user_id from public.user_settings limit 1)', /profile and settings/]] as const) { await d.exec('begin'); await d.exec(harm); expect((await bad()).some(w => what.test(w)), harm).toBe(true); await d.exec('rollback') }
+  await d.exec(file('migrations/0002_limits_and_features.sql')); expect(await bad()).toEqual(['0002 has not been run yet']); await d.exec(file('migrations/0003_delete_account.sql')); await d.exec(file('migrations/0004_sync_and_rights.sql')); expect((await bad()).length).toBeGreaterThanOrEqual(4)
+})
+
 it('applying the new migrations changes no existing value, and the checks before and after agree', async () => {
   const d = await used(), rows = await contents(d), before = await report(d)
   expect(Object.values(before.over_new_limits)).toEqual([0, 0, 0, 0, 0, 0])

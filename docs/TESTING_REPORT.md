@@ -1,10 +1,10 @@
-# Testing report, 21 December 2026
+# Testing report, 23 December 2026
 
 ## Automatic tests
 | Set | Number | Where it ran |
 |---|---|---|
-| Rules, sync engine, storage, reports | 102 | This PC, and GitHub in two time zones |
-| Database: access, limits, migrations, going back, backup | 72 | Real Postgres 17.12 on this PC, Postgres 17 on GitHub |
+| Rules, sync engine, storage, reports, watch job | 107 | This PC, and GitHub in two time zones |
+| Database: access, limits, migrations, going back, backup | 73 | Real Postgres 17.12 on this PC, Postgres 17 on GitHub |
 | Chrome | 71, incl. 1 for a database without `0004` | This PC and GitHub |
 | Firefox | 53 | GitHub (Windows blocks the test version on this PC) |
 | WebKit, desktop and phone size | 54 | This PC and GitHub |

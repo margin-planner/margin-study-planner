@@ -5,6 +5,7 @@ How to do each step: [PRODUCTION_DEPLOYMENT_RUNBOOK.md](PRODUCTION_DEPLOYMENT_RU
 ## Before the release
 - [x] Checks on GitHub green, audit done, preview tried as a guest
 - [x] Pull request open. **Merging it deploys**
+- [x] All four checks green for `ca4139f` (23 December 2026)
 - [ ] The newest commits are pushed, checks green again
 - [ ] A test project on Supabase with `0001` to `0004`; all 15 lines `ok`
 - [ ] The first real backup; `drill`; a restore into an empty test project, which is deleted afterwards
@@ -26,7 +27,7 @@ How to do each step: [PRODUCTION_DEPLOYMENT_RUNBOOK.md](PRODUCTION_DEPLOYMENT_RU
 Write date and result into the fields. Empty means not tested.
 
 ## The release
-- [ ] Fresh backup → `0002` → `0003` → `0004` → 15 times `ok` → the old site still works
+- [ ] Fresh backup → `before_migrations.sql`: 11 times `ok` → `0002` → `0003` → `0004` → 15 times `ok` → the old site still works
 - [ ] Note the current Vercel deployment → merge → smoke test → `node scripts/health.mjs` all `ok`
 
 | Released | |

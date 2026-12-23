@@ -59,6 +59,25 @@ confirming a new address and signing in.
 6. **Sign In / Providers → Email:** OTP length `6`, OTP expiration `600`.
 7. **Rate Limits:** emails per hour starts at 30 with a custom sender. 60 is a reasonable start; Resend's free plan stops at 100 a day.
 
+## What you need at hand
+| | From | Goes to |
+|---|---|---|
+| A domain, access to its DNS | You | The email service |
+| Three to four DNS records (step 2) | Email service | DNS |
+| One API key, sending only, this domain only | Email service | Supabase, typed by you |
+| Login of an owner | – | Supabase |
+
+## When emails fail
+| | What people see | What to do |
+|---|---|---|
+| The service is down or the key is wrong | "Something went wrong while signing in". Whoever is signed in goes on working; guests too | Supabase → Logs → Auth; the service's log; a new key |
+| Limit reached | "Too many emails or tries just now. Please wait a few minutes" | Raise the limit in Supabase, or the plan |
+| It lands in spam | Nothing arrives | SPF, DKIM, DMARC must say PASS; ask people to look in spam |
+| Wrong address typed | Nothing arrives | "Use another email" |
+| The free Supabase project is paused | "Couldn't reach the sign-in service" | Dashboard → Restore |
+
+**Deleting an account** needs an email too (a fresh code). While emails don't work nobody can delete their account themselves; an owner can do it in Supabase → Authentication → Users, which also removes all their data.
+
 ## Before opening it to everybody
 - Anyone can type any address, and each try costs one of the emails of that hour. Supabase allows one email per address and minute, and the hourly limit protects the bill, but somebody could use it up for all.
   If that happens: Supabase → Authentication → Attack Protection → CAPTCHA. **Don't switch it on before Margin supports it:** it would stop every sign-in.

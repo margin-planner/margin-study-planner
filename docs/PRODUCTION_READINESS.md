@@ -1,6 +1,14 @@
 # Production readiness, Margin 2.0
 
-**Verdict, 21 December 2026: ready for a pull request, not ready for users.** The code is; around it a backup, the migrations, the emails and tries on real devices are missing.
+**Verdict, 23 December 2026: the code is ready for the release decision. Margin is not ready for users** until a backup, the emails and tries on real devices exist; the migrations come right before the release.
+
+| State | What |
+|---|---|
+| **Done** | Pull request, all checks green on GitHub (Chrome 71, Firefox 53, WebKit and phone size 54, unit 102, database on Postgres 17), guides, protection file for `main`, watch job |
+| **Tested, not proven in production** | Sync, offline work, accounts, deletion, migrations and going back, backup and restore |
+| **Waiting for the owner** | Vercel variables, protection of `main`, database password and passphrase, test project, email service and domain, phones |
+| **Blocked by that** | First real backup, restore into real Supabase, real emails, sign-in on real devices |
+| **Not started** | Migrations on the live project, merge, deployment, the 10 days, Margin 3.0 |
 
 | Area | Of 10 | Why |
 |---|---|---|
@@ -62,7 +70,11 @@
 - A large account couldn't read its own backup file (over 5 MB), and large imports froze the page. 18,000 records (7.8 MB) now take about 9 seconds until they are in the account (test server on the same PC).
 - Previews could have used the live database, and a push of the branch would not have started the checks.
 
+## Vercel: variables for Production only
+Vercel (login that owns team `margin25`) → margin-study-planner → Settings → Environment Variables. For `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` each: ⋯ → Edit → under Environments untick **Preview** (and Development, if ticked), leave
+**Production** ticked and the value as it is → Save. When asked to redeploy: **no**, the live site doesn't change. Check: the list says "Production" for both. Previews stay in guest mode, as now.
+
 ## Protect main
-GitHub → Settings → Rules → Rulesets → new branch ruleset for `main`, Active: restrict deletions, block force pushes, require a pull request, require the checks
+GitHub → Settings → Rules → Rulesets → **New ruleset → Import a ruleset** → choose `.github/rulesets/main.json` → Create. Needs an owner of the repository. It forbids deleting `main`, force pushes and direct pushes, asks for a pull request that is up to date, and requires the checks
 `Types, lint, unit and database tests, build`, `Browser tests (chrome)`, `Browser tests (firefox)` and `Browser tests (webkit, phone)`.
 Code security: secret scanning with push protection, Dependabot alerts. The repository is public: no personal data in issues or commits.

@@ -40,5 +40,12 @@ For what a stand-in can't prove. After the migrations and email are set up; firs
 | 11 | Delete a test account | Gone in Supabase, also its rows | |
 | 12 | Install on Android and iPhone, open in flight mode | Opens with the planner | |
 | 13 | Browser console on every page | No security-policy errors | |
+| 14 | Sign out, look at Tasks | The account's planner is gone from the device, after a question if something wasn't saved | |
+| 15 | Timetable: add, change, delete and undo a slot; let two overlap | Shown at once, overlap marked | |
+| 16 | Edit a task offline, close the browser completely, open it again, go online | The edit is there and arrives | |
+| 17 | Settings → Data → Download, reset, Import the file | Everything back, a second import adds nothing | |
+| 18 | Settings → Data → Problem report → Copy, paste it somewhere | Codes and the browser only, nothing you typed | |
+
+**How long:** about 40 minutes per phone, 20 per computer. Use two test accounts, never your own. For each device: rows 1, 2, 4 to 10, 12, 14 to 18; row 3 with an account from before 2.0, row 11 last.
 
 Devices: Chrome, Firefox, Edge and Safari on computers; Chrome on Android; Safari on iPhone and iPad.

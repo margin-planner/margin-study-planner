@@ -7,11 +7,12 @@ let bad = 0
 async function check(what, ask) {
   const t = Date.now()
   for (let again = 0; ; again++) try { const wrong = await ask(); if (!wrong) { console.log(`ok       ${what} (${Date.now() - t} ms)`); return } throw new Error(wrong) } catch (e) {
-    if (again < 2) { await new Promise(z => setTimeout(z, 5000)); continue }   // a single hiccup is no news
+    if (again < 2) { await new Promise(z => setTimeout(z, pause)); continue }   // a single hiccup is no news
     bad++; console.log(`PROBLEM  ${what}: ${e.name === 'TimeoutError' ? 'no answer' : e.message}`); return
   }
 }
-const get = (u, o) => fetch(u, { signal: AbortSignal.timeout(15_000), redirect: 'manual', ...o })
+const pause = Number(process.env.HEALTH_PAUSE ?? 5000), patience = Number(process.env.HEALTH_TIMEOUT ?? 15_000)
+const get = (u, o) => fetch(u, { signal: AbortSignal.timeout(patience), redirect: 'manual', ...o })
 let page = ''
 await check('the site opens', async () => { const r = await get(site); page = await r.text(); return r.status !== 200 ? `status ${r.status}` : !page.includes('id="root"') && 'not Margin' })
 await check('its program file loads', async () => { const f = /assets\/[\w.-]+\.js/.exec(page)?.[0]; return !f ? 'none named in the page' : (await get(new URL(f, site))).status !== 200 && 'missing' })
