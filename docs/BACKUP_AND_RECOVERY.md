@@ -60,7 +60,7 @@ This restores the file into a temporary database in memory and compares every ta
 | **Backup passphrase lost** | Existing files can't be opened by anyone, ever | New passphrase, new backup at once |
 | **Publishable key or project changed** | Supabase → API Keys | New value in Vercel, redeploy |
 | **A migration failed** | Nothing of it was applied | [MIGRATION_GUIDE.md](MIGRATION_GUIDE.md) |
-| **A deployment failed** | Vercel keeps the old one running | [PRODUCTION_DEPLOYMENT_RUNBOOK.md](PRODUCTION_DEPLOYMENT_RUNBOOK.md), step 8 |
+| **A deployment failed** | Vercel keeps the old one running | [PRODUCTION_DEPLOYMENT_RUNBOOK.md](PRODUCTION_DEPLOYMENT_RUNBOOK.md), section 8 |
 
 ## When the database is lost
 1. Stop and think: is it really lost, or is the project only paused (dashboard → Restore)?

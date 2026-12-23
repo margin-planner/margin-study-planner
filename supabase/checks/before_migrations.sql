@@ -3,7 +3,7 @@
 with checks(n, what, good) as (
   select 1, 'Postgres 17', current_setting('server_version_num')::int / 10000 = 17
   union all select 2, 'The nine tables of 0001 are there, with Row Level Security', (select count(*) = 9 and bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relname in ('profiles', 'user_settings', 'subjects', 'tasks', 'timetable_slots', 'calendar_events', 'study_sessions', 'goals', 'active_timers'))
-  union all select 3, 'All 32 policies are there', (select count(*) = 32 from pg_policies where schemaname = 'public')
+  union all select 3, 'All 32 policies are there, for signed-in people, exactly "only the owner''s own rows"', (select count(*) = 32 and bool_and(roles = '{authenticated}') from pg_policies where schemaname = 'public') and (select bool_and((cmd = 'INSERT' or qual = owner) and (cmd not in ('INSERT', 'UPDATE') or with_check = owner)) from (select *, format('(%s = ( SELECT auth.uid() AS uid))', case tablename when 'profiles' then 'id' else 'user_id' end) as owner from pg_policies where schemaname = 'public') p)
   union all select 4, '0002 has not been run yet', to_regproc('public.limit_rows') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'tasks' and column_name = 'series_id')
   union all select 5, '0003 has not been run yet', to_regproc('public.delete_my_account') is null
   union all select 6, '0004 has not been run yet', to_regproc('public.sync_state') is null and to_regproc('public.guard_row') is null

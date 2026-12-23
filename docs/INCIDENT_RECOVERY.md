@@ -4,7 +4,7 @@ Three rules: **stop the cause first, change nothing by hand in the live database
 
 ## First five minutes
 1. `node scripts/health.mjs` : what is down, the site, the sign-in service or the database?
-2. Did something change just before: a deployment, a migration, a setting? Undo that first ([runbook](PRODUCTION_DEPLOYMENT_RUNBOOK.md), step 8).
+2. Did something change just before: a deployment, a migration, a setting? Undo that first ([runbook](PRODUCTION_DEPLOYMENT_RUNBOOK.md), section 8).
 3. Weigh it:
 
 | | Example | Act |

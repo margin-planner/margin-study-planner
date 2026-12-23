@@ -38,6 +38,9 @@ Numbers and results of the latest run: the checks shown on the commit. Tests are
 | Changing pages with 11,000 records | 0.25 to 0.65 s, including the animation |
 | Adding a task / saving an edit with 3,000 tasks | 0.45 s / 0.65 s, including animation |
 | 100 records in one request, 400,000 in the table | look 3 ms, change 8 ms, delete 3 ms |
+| Signed in, 9,000 records on a new device (test server on the same PC) | arrive in 0.6 s, 11 requests, 4.3 MB before compression; no requests while idle |
+| Adding a task, signed in | shown after 0.3 s, in the account after 0.5 s |
+| 1,000 changes made offline | sent in 1.1 s; the page stays usable meanwhile (0.24 s per further task) |
 | 300,000 records | backup 6 s, checked restore 17 s |
 | First opening on a simulated slow phone, files not compressed (Vercel compresses) | landing 6.6 s, Overview 5.4 s; the version from before this round, measured side by side: the same |
 

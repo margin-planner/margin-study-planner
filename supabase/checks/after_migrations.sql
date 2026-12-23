@@ -5,7 +5,7 @@ all_tables(t) as (select t from own union all values ('active_timers'), ('profil
 checks(n, what, good) as (
   select 1, 'Row Level Security is on for every table', (select bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r')
   union all select 2, 'All 32 policies are for signed-in people only', (select count(*) = 32 and bool_and(roles = '{authenticated}') from pg_policies where schemaname = 'public')
-  union all select 3, 'Every policy asks for the owner', (select bool_and(coalesce(qual, with_check) like '%auth.uid()%' and coalesce(with_check, qual) like '%auth.uid()%') from pg_policies where schemaname = 'public')
+  union all select 3, 'Every policy is exactly "only the owner''s own rows"', (select bool_and((cmd = 'INSERT' or qual = owner) and (cmd not in ('INSERT', 'UPDATE') or with_check = owner)) from (select *, format('(%s = ( SELECT auth.uid() AS uid))', case tablename when 'profiles' then 'id' else 'user_id' end) as owner from pg_policies where schemaname = 'public') p)
   union all select 4, 'Visitors have no rights on any table', not exists (select 1 from all_tables, unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) p where has_table_privilege('anon', 'public.' || t, p))
   union all select 5, 'The secret server key has no rights on any table', not exists (select 1 from all_tables, unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) p where has_table_privilege('service_role', 'public.' || t, p))
   union all select 6, 'Signed-in people can use the planner tables', (select bool_and(has_table_privilege('authenticated', 'public.' || t, p)) from own, unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p)

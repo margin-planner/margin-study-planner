@@ -2,16 +2,16 @@
 
 How to do each step: [PRODUCTION_DEPLOYMENT_RUNBOOK.md](PRODUCTION_DEPLOYMENT_RUNBOOK.md). What is proven: [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
 
-## Before the release
-- [x] Checks on GitHub green, audit done, preview tried as a guest
-- [x] Pull request open. **Merging it deploys**
-- [x] All four checks green for `ca4139f` (23 December 2026)
-- [ ] The newest commits are pushed, checks green again
-- [ ] A test project on Supabase with `0001` to `0004`; all 15 lines `ok`
-- [ ] The first real backup; `drill`; a restore into an empty test project, which is deleted afterwards
-- [ ] Emails arrive at addresses outside the team
-- [ ] Vercel variables for Production only; `main` protected
-- [ ] The device list below, on the preview with the test project
+## Preparation (P1 to P10 of the runbook)
+- [x] P1, P2: release commit pushed, checks green (23 December 2026). Again after every further commit
+- [ ] P3: Vercel variables for Production only
+- [ ] P4: `main` protected
+- [ ] P5: test project, 15 times `ok`
+- [ ] P7: first real backup and `drill`
+- [ ] P6: restored into the empty test project, "identical"; that project deleted
+- [ ] P8: codes arrive at addresses outside the team
+- [ ] P9: devices below
+- [ ] P10: `before_migrations.sql` on the live project, 11 times `ok`
 
 ## Real devices (rows of [CROSS_DEVICE_TESTING.md](CROSS_DEVICE_TESTING.md), and [SAFARI.md](SAFARI.md))
 | | iPhone, Safari | iPhone, home screen | Android, Chrome | Mac, Safari | Windows, Firefox |
@@ -26,9 +26,13 @@ How to do each step: [PRODUCTION_DEPLOYMENT_RUNBOOK.md](PRODUCTION_DEPLOYMENT_RU
 
 Write date and result into the fields. Empty means not tested.
 
-## The release
-- [ ] Fresh backup → `before_migrations.sql`: 11 times `ok` → `0002` → `0003` → `0004` → 15 times `ok` → the old site still works
-- [ ] Note the current Vercel deployment → merge → smoke test → `node scripts/health.mjs` all `ok`
+## Launch day (1 to 13 of the runbook)
+- [ ] 1 to 3: fresh backup, 11 times `ok`
+- [ ] Owner's approval for the migrations
+- [ ] 4 to 7: migrated, 15 times `ok`, the old site still works
+- [ ] 8, 9: way back written down, owner's final approval
+- [ ] 10 to 12: merged, deployed, smoke test done
+- [ ] 13: the 10 days begin
 
 | Released | |
 |---|---|

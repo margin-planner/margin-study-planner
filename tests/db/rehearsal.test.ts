@@ -29,6 +29,8 @@ async function used() {
 const contents = async (d: Db) => Object.fromEntries(await Promise.all(TABLES.map(async t => [t, (await d.query<{ h: string }>(`select md5(string_agg((to_jsonb(x) - '{importance,estimate_minutes,repeat,repeat_until,series_id,period_start,history}'::text[])::text, '|' order by to_jsonb(x)::text)) h from public.${t} x`)).rows[0].h])))
 const report = async (d: Db) => JSON.parse((await d.query<{ report: string }>(file('checks/inspect.sql'))).rows[0].report)
 
+/** The right number of policies, but one lets in everybody who is signed in. */
+const loosen = "do $$ declare p text; begin select policyname into p from pg_policies where tablename = 'goals' and cmd = 'SELECT'; execute format('alter policy %I on public.goals using (auth.uid() is not null)', p); end $$"
 const verdict = async (d: Db) => (await d.query<{ what: string; result: string }>(file('checks/after_migrations.sql'))).rows
 
 it('the check to run after the migrations is all "ok" then, and notices what is missing or was changed', async () => {
@@ -39,6 +41,8 @@ it('the check to run after the migrations is all "ok" then, and notices what is 
   for (const [harm, what] of [
     ['alter table public.tasks disable row level security', /Row Level Security/], ['create policy extra on public.goals for select to anon using (true)', /32 policies/], ['grant select on public.goals to anon', /Visitors/],
     ['grant select on public.goals to service_role', /secret server key/], ['alter table public.goals disable trigger user', /version guard/], ['grant execute on function public.sync_state() to anon', /signed-in people only/], ['drop index public.tasks_sync_idx', /indexes/],
+    [loosen, /exactly "only the owner/], ['revoke insert on public.goals from authenticated', /can use the planner tables/], ['grant update (user_id) on public.user_settings to authenticated', /not who owns them/], ['grant truncate on public.goals to authenticated', /empty a table/], ['drop trigger tasks_limit on public.tasks', /their switched-on cap/],
+    ["create or replace function public.limit_rows() returns trigger language plpgsql as $$ begin return null; end $$", /waits for other devices/], ['alter table public.goals drop column history', /new columns/], ['delete from public.user_settings where user_id = (select user_id from public.user_settings limit 1)', /profile and settings/],
   ] as const) { await d.exec('begin'); await d.exec(harm); expect((await bad()).some(w => what.test(w)), harm).toBe(true); await d.exec('rollback') }
   expect(await bad()).toEqual([])
 })
@@ -47,7 +51,8 @@ it('the check to run before the migrations is all "ok" on a database like the li
   const d = await used(), bad = async () => (await d.query<{ what: string; result: string }>(file('checks/before_migrations.sql'))).rows.filter(r => r.result !== 'ok').map(r => r.what)
   expect((await d.query(file('checks/before_migrations.sql'))).rows).toHaveLength(11); expect(await bad()).toEqual([])
   for (const [harm, what] of [['alter table public.goals disable row level security', /nine tables/], ['drop policy if exists "none" on public.goals; do $$ declare p text; begin select policyname into p from pg_policies where tablename = \'goals\' limit 1; execute format(\'drop policy %I on public.goals\', p); end $$', /32 policies/],
-    ["update public.tasks set title = repeat('x', 201) where id = (select id from public.tasks limit 1)", /size limits/], ['drop trigger goals_updated_at on public.goals', /nine triggers/], ['delete from public.user_settings where user_id = (select user_id from public.user_settings limit 1)', /profile and settings/]] as const) { await d.exec('begin'); await d.exec(harm); expect((await bad()).some(w => what.test(w)), harm).toBe(true); await d.exec('rollback') }
+    ["update public.tasks set title = repeat('x', 201) where id = (select id from public.tasks limit 1)", /size limits/], ['drop trigger goals_updated_at on public.goals', /nine triggers/], ['delete from public.user_settings where user_id = (select user_id from public.user_settings limit 1)', /profile and settings/],
+    [loosen, /32 policies/], ["insert into public.subjects(user_id, name, color) select (select user_id from public.subjects limit 1), 'extra ' || i, '#112233' from generate_series(1, 201) i", /new caps/]] as const) { await d.exec('begin'); await d.exec(harm); expect((await bad()).some(w => what.test(w)), harm).toBe(true); await d.exec('rollback') }
   await d.exec(file('migrations/0002_limits_and_features.sql')); expect(await bad()).toEqual(['0002 has not been run yet']); await d.exec(file('migrations/0003_delete_account.sql')); await d.exec(file('migrations/0004_sync_and_rights.sql')); expect((await bad()).length).toBeGreaterThanOrEqual(4)
 })
 
