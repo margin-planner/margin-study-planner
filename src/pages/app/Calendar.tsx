@@ -5,7 +5,7 @@ import { useCollection } from '../../state/store'
 import { useSettings } from '../../state/settings'
 import { Button, Card, EmptyState, IconButton, PageHeader, Segmented, SubjectDot, cx } from '../../components/ui'
 import { EventForm, SessionForm, TaskForm } from '../../components/forms/Forms'
-import { addDays, formatTime, fromDateStr, monthMatrix, toDateStr, today, weekDays } from '../../lib/date'
+import { addDays, formatDuration, formatTime, fromDateStr, monthMatrix, toDateStr, today, weekDays } from '../../lib/date'
 import { ease } from '../../lib/motion'
 import { useMediaQuery } from '../../lib/hooks'
 import type { CalendarEvent, StudySession, Task } from '../../types'
@@ -17,6 +17,8 @@ const KIND_STYLE: Record<Kind, string> = {
   exam: 'bg-danger-soft text-danger', assignment: 'bg-warning-soft text-warning', study: 'bg-accent-soft text-accent',
   event: 'bg-surface-3 text-ink-2', task: 'bg-surface-2 text-ink-2 border border-line', session: 'bg-success-soft text-success',
 }
+/** Order inside a month cell: what must not be missed comes first. */
+const RANK: Record<Kind, number> = { exam: 0, assignment: 1, task: 2, event: 3, study: 4, session: 5 }
 const FILTERS: { key: Kind[]; label: string }[] = [
   { key: ['exam'], label: 'Exams' }, { key: ['assignment', 'task'], label: 'Deadlines' }, { key: ['study', 'session'], label: 'Study' }, { key: ['event'], label: 'Events' },
 ]
@@ -61,7 +63,7 @@ export default function CalendarPage() {
   const weekdayNames = weekDays(new Date(2024, 0, 1), settings.weekStartsOn).map(d => d.toLocaleDateString(undefined, { weekday: narrow ? 'narrow' : 'short' }))
 
   const Chip = ({ i, compact }: { i: Item; compact?: boolean }) => (
-    <button onClick={e => { e.stopPropagation(); open(i) }} className={cx('w-full flex items-center gap-1.5 rounded-[6px] px-1.5 text-left truncate transition-opacity hover:opacity-80', compact ? 'h-[20px] text-[11.5px]' : 'h-7 text-[13px]', KIND_STYLE[i.kind], i.done && 'line-through opacity-60')} title={`${KIND_LABEL[i.kind]}: ${i.title}`}>
+    <button onClick={e => { e.stopPropagation(); open(i) }} className={cx('w-full flex items-center gap-1.5 rounded-[6px] px-1.5 text-left truncate transition-opacity hover:opacity-80', compact ? 'h-6 text-[11.5px]' : 'h-7 text-[13px]', i.done ? 'bg-surface-2 text-muted line-through' : KIND_STYLE[i.kind])} title={`${KIND_LABEL[i.kind]}: ${i.title}`}>
       {sub(i.subjectId) && <SubjectDot color={sub(i.subjectId)!.color} className="size-1.5" />}
       {!compact && i.time && <span className="tabular opacity-80">{formatTime(i.time, settings.timeFormat)}</span>}
       <span className="truncate">{i.title}</span>
@@ -80,7 +82,7 @@ export default function CalendarPage() {
           <IconButton label="Next" onClick={() => move(1)}><ChevronRight size={18} /></IconButton>
         </div>
         <h2 className="text-[16px] font-semibold tracking-[-0.01em]" aria-live="polite">{title}</h2>
-        <div className="flex flex-wrap gap-1.5 sm:ml-auto" aria-label="Show item types">
+        <div className="flex flex-wrap gap-1.5 sm:ml-auto" role="group" aria-label="Show item types">
           {FILTERS.map(f => { const on = !f.key.every(k => hidden.has(k)); return (
             <button key={f.label} aria-pressed={on} onClick={() => toggleFilter(f.key)} className={cx('h-8 px-3 rounded-full border text-[12.5px] font-medium transition-colors', on ? 'border-line-strong bg-surface text-ink' : 'border-line text-faint line-through')}>{f.label}</button>) })}
         </div>
@@ -95,15 +97,18 @@ export default function CalendarPage() {
                 <div className="grid grid-cols-7">
                   {monthMatrix(anchor, settings.weekStartsOn).map((d, i) => {
                     const ds = toDateStr(d), list = byDate.get(ds) ?? [], out = d.getMonth() !== anchor.getMonth()
+                    const finished = list.filter(x => x.kind === 'session' && x.done), top = list.filter(x => !finished.includes(x)).sort((a, b) => Number(!!a.done) - Number(!!b.done) || RANK[a.kind] - RANK[b.kind])
+                    const studied = finished.reduce((n, x) => n + Math.round((x.ref as StudySession).actualSeconds / 60), 0)
                     return (
-                      <div key={ds} role="button" tabIndex={0} aria-label={`${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}, ${list.length} item${list.length === 1 ? '' : 's'}`}
-                        onClick={() => { setDir(0); setAnchor(d); setView('day') }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDir(0); setAnchor(d); setView('day') } }}
-                        className={cx('min-h-[64px] sm:min-h-[112px] p-1 sm:p-1.5 border-b border-line cursor-pointer hover:bg-surface-2/60 transition-colors', i % 7 !== 0 && 'border-l', out && 'bg-bg/50')}>
-                        <span className={cx('inline-grid place-items-center size-6 rounded-full text-[12.5px] mb-1 tabular', ds === t ? 'bg-accent text-accent-ink font-semibold' : out ? 'text-faint' : 'text-ink-2')}>{d.getDate()}</span>
+                      <div key={ds} className={cx('relative min-h-[64px] sm:min-h-[128px] p-1 sm:p-1.5 border-b border-line hover:bg-surface-2/60 transition-colors', i % 7 !== 0 && 'border-l', out && 'bg-bg/50')}>
+                        {/* the whole cell opens the day; items sit on top as their own buttons */}
+                        <button className="absolute inset-0 w-full" aria-current={ds === t ? 'date' : undefined} aria-label={`${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}, ${list.length} item${list.length === 1 ? '' : 's'}`} onClick={() => { setDir(0); setAnchor(d); setView('day') }} />
+                        <span aria-hidden className={cx('relative pointer-events-none inline-grid place-items-center size-6 rounded-full text-[12.5px] mb-1 tabular', ds === t ? 'bg-accent text-accent-ink font-semibold' : out ? 'text-faint' : 'text-ink-2')}>{d.getDate()}</span>
                         {narrow ? (
-                          <div className="flex flex-wrap gap-0.5 px-0.5">{list.slice(0, 4).map(it => <span key={it.kind + it.id} className={cx('size-1.5 rounded-full', it.kind === 'exam' ? 'bg-danger' : it.kind === 'assignment' || it.kind === 'task' ? 'bg-warning' : it.kind === 'event' ? 'bg-muted' : 'bg-accent')} />)}</div>
+                          <div aria-hidden className="relative pointer-events-none flex flex-wrap gap-0.5 px-0.5">{top.slice(0, 4).map(it => <span key={it.kind + it.id} className={cx('size-1.5 rounded-full', it.kind === 'exam' ? 'bg-danger' : it.kind === 'assignment' || it.kind === 'task' ? 'bg-warning' : it.kind === 'event' ? 'bg-muted' : 'bg-accent', it.done && 'opacity-40')} />)}</div>
                         ) : (
-                          <div className="space-y-0.5">{list.slice(0, 3).map(it => <Chip key={it.kind + it.id} i={it} compact />)}{list.length > 3 && <p className="text-[11px] text-muted px-1">+{list.length - 3} more</p>}</div>
+                          <div className="relative pointer-events-none space-y-0.5 [&_button]:pointer-events-auto">{top.slice(0, 3).map(it => <Chip key={it.kind + it.id} i={it} compact />)}
+                            {(top.length > 3 || studied > 0) && <p className="text-[11px] text-muted px-1">{[top.length > 3 && `+${top.length - 3} more`, studied > 0 && `${formatDuration(studied)} studied`].filter(Boolean).join(' · ')}</p>}</div>
                         )}
                       </div>
                     )

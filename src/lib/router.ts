@@ -6,21 +6,21 @@ import { useSyncExternalStore } from 'react'
  */
 export const appRoutes = ['overview', 'tasks', 'timetable', 'calendar', 'sessions', 'subjects', 'goals', 'analytics', 'preferences'] as const
 export type AppRoute = (typeof appRoutes)[number]
-export type Route = 'home' | AppRoute
+export type Route = 'home' | 'missing' | AppRoute
 
 const parse = (): Route => {
   const h = location.hash.replace(/^#/, '')
-  return (appRoutes as readonly string[]).includes(h) ? (h as AppRoute) : 'home'
+  return (appRoutes as readonly string[]).includes(h) ? (h as AppRoute) : h === '' ? 'home' : 'missing'
 }
 let current: Route = parse()
 const listeners = new Set<() => void>()
 addEventListener('hashchange', () => { current = parse(); listeners.forEach(f => f()) })
 
-export function navigate(r: Route) {
+export function navigate(r: 'home' | AppRoute) {
   const hash = r === 'home' ? '' : r
   if (current === r) return
   if (hash) location.hash = hash
   else { history.pushState(null, '', location.pathname + location.search); current = 'home'; listeners.forEach(f => f()) }
 }
 export const useRoute = () => useSyncExternalStore(cb => { listeners.add(cb); return () => listeners.delete(cb) }, () => current, () => current)
-export const isAppRoute = (r: Route): r is AppRoute => r !== 'home'
+

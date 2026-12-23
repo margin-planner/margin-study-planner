@@ -8,7 +8,7 @@ import { Eyebrow, ScrollTrigger, Split, gsap, useGsap } from './motion'
  * Everything that moves uses transform/opacity only (GPU-composited, no repainting).
  * Cards tilt toward the cursor; their scene sits at a different depth from the text, so tilting shows parallax.
  */
-const C = { calc: '#3445e8', bio: '#0f8f7e', chem: '#d0652a', hist: '#b8407a', lit: '#7458e8', phys: '#2b86c9' }
+const C = { calc: '#3445e8', bio: '#0b7264', chem: '#b04d19', hist: '#b8407a', lit: '#7458e8', phys: '#1f6ca3' }
 
 /* ---------- tilt card ---------- */
 function tiltMove(e: RPE<HTMLElement>) {
@@ -72,7 +72,7 @@ function TasksScene() {
         const on = done.includes(i)
         return (
           <div key={t.t} className="fx-drop absolute inset-x-0 top-0" style={{ transformStyle: 'preserve-3d', zIndex: 10 - i }}>
-          <button onClick={() => setDone(d => on ? d.filter(x => x !== i) : [...d, i])} aria-pressed={on} aria-label={`${on ? 'Untick' : 'Tick'} ${t.t}`}
+          <button onClick={() => setDone(d => on ? d.filter(x => x !== i) : [...d, i])} aria-pressed={on}
             className="absolute left-0 right-0 top-0 h-[50px] rounded-[14px] border border-line bg-bg-elev shadow-sm flex items-center gap-3 px-3.5 text-left transition-transform duration-500 ease-[cubic-bezier(.22,1,.36,1)] [transform:var(--stack)] group-hover:[transform:var(--fan)]"
             style={{
               // stacked: tucked behind each other in depth; fanned (card hover): spread out and facing you
@@ -163,7 +163,8 @@ function GoalsScene() {
   const [flipped, setFlipped] = useState(false)
   const streak = [1, 1, 1, 0, 1, 1, 1]
   return (
-    <button onClick={() => setFlipped(f => !f)} aria-label={flipped ? 'Show goal' : 'Show goal progress'} className="fx-flip relative w-[230px] h-[170px] [perspective:900px] cursor-pointer">
+    // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- its text is the card itself
+    <button onClick={() => setFlipped(f => !f)} aria-pressed={flipped} className="fx-flip relative w-[230px] h-[170px] [perspective:900px] cursor-pointer">
       <div className="absolute inset-0 transition-transform duration-700 ease-[cubic-bezier(.22,1,.36,1)]" style={{ transformStyle: 'preserve-3d', transform: `rotateY(${flipped ? 180 : 0}deg)` }}>
         <div className="absolute inset-0 rounded-[18px] border border-line bg-bg-elev p-4 text-left [backface-visibility:hidden] shadow-sm">
           <p className="text-[11px] font-semibold" style={{ color: C.phys }}>Daily habit</p>
@@ -174,7 +175,7 @@ function GoalsScene() {
         <div className="absolute inset-0 rounded-[18px] p-4 text-white [backface-visibility:hidden] grid place-items-center" style={{ background: C.phys, transform: 'rotateY(180deg)' }}>
           <div className="flex items-center gap-4">
             <svg viewBox="0 0 80 80" className="size-[84px] -rotate-90"><circle cx="40" cy="40" r="32" fill="none" stroke="rgba(255,255,255,.25)" strokeWidth="8" /><circle cx="40" cy="40" r="32" fill="none" stroke="#fff" strokeWidth="8" strokeLinecap="round" strokeDasharray="201" strokeDashoffset={flipped ? 201 * 0.14 : 201} style={{ transition: 'stroke-dashoffset 1s .25s cubic-bezier(.22,1,.36,1)' }} /></svg>
-            <div className="text-left"><p className="text-[30px] font-semibold leading-none tabular">86%</p><p className="text-[12px] text-white/80 mt-1">this week</p></div>
+            <div className="text-left"><p className="text-[30px] font-semibold leading-none tabular">86%</p><p className="text-[12px] text-white/95 mt-1">this week</p></div>
           </div>
         </div>
       </div>

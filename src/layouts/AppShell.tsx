@@ -1,27 +1,21 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { BarChart3, BookOpen, CalendarDays, CircleCheck, Ellipsis, LayoutGrid, Moon, Search, Settings2, Sun, Table2, Target, Timer, X } from 'lucide-react'
+import { holdBack } from '../lib/back'
 import { navigate, type AppRoute } from '../lib/router'
+import { page } from '../lib/pages'
 import { Logo, LogoMark } from '../components/brand/Logo'
 import { IconButton, PageSkeleton, cx } from '../components/ui'
 import { pageTransition, ease } from '../lib/motion'
 import { resolvedTheme, timerElapsed, updateSettings, useSettings, useTimer } from '../state/settings'
 import { useCollection } from '../state/store'
-import { useAccount } from '../services/account'
+import { useAccount, useSync, useWaitingWork } from '../services/account'
+import { GuestOffer, SyncLine } from '../components/AccountPanel'
+import { Reminders } from '../components/Reminders'
+import { Welcome } from '../components/Welcome'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { useNow } from '../lib/hooks'
 import { formatClock, formatDate } from '../lib/date'
-
-const pages: Record<AppRoute, ComponentType> = {
-  overview: lazy(() => import('../pages/app/Overview')),
-  tasks: lazy(() => import('../pages/app/Tasks')),
-  timetable: lazy(() => import('../pages/app/Timetable')),
-  calendar: lazy(() => import('../pages/app/Calendar')),
-  sessions: lazy(() => import('../pages/app/Sessions')),
-  subjects: lazy(() => import('../pages/app/Subjects')),
-  goals: lazy(() => import('../pages/app/Goals')),
-  analytics: lazy(() => import('../pages/app/Analytics')),
-  preferences: lazy(() => import('../pages/app/SettingsPage')),
-}
 
 export const NAV: { route: AppRoute; label: string; icon: typeof LayoutGrid }[] = [
   { route: 'overview', label: 'Overview', icon: LayoutGrid },
@@ -37,12 +31,16 @@ export const NAV: { route: AppRoute; label: string; icon: typeof LayoutGrid }[] 
 const MOBILE_PRIMARY: AppRoute[] = ['overview', 'tasks', 'timetable', 'calendar']
 
 export default function AppShell({ route }: { route: AppRoute }) {
-  const Page = pages[route]
+  const Page = useMemo(() => page(route), [route])
+  // A new device that is still fetching the account: "No tasks yet" would be wrong.
+  const account = useAccount(), sync = useSync(), some = [useCollection('tasks'), useCollection('subjects'), useCollection('sessions'), useCollection('events'), useCollection('goals'), useCollection('timetable')].some(x => x.length)
+  const waiting = account.status === 'connecting' || (account.status === 'signed-in' && !sync.loaded && sync.status !== 'offline' && !some)
   const [palette, setPalette] = useState(false)
   const [more, setMore] = useState(false)
   const main = useRef<HTMLElement>(null)
 
-  useEffect(() => { main.current?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); setMore(false) }, [route])
+  useEffect(() => { const at = document.activeElement; if (!(at?.matches('input, textarea, select') && main.current?.contains(at))) main.current?.focus({ preventScroll: true });   // (not when somebody is typing there already)
+    window.scrollTo({ top: 0 }); setMore(false); document.title = `${NAV.find(n => n.route === route)!.label} · Margin` }, [route])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement)?.closest('input, textarea, select, [contenteditable]')
@@ -78,16 +76,17 @@ export default function AppShell({ route }: { route: AppRoute }) {
 
       <main id="main" ref={main} tabIndex={-1} className="lg:pl-[248px] outline-none pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-0">
         <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-10 py-6 lg:py-10">
+          <AccountBanner />
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={route} variants={pageTransition} initial="initial" animate="enter" exit="exit">
-              <Suspense fallback={<PageSkeleton />}><Page /></Suspense>
+              <ErrorBoundary><Suspense fallback={<PageSkeleton />}>{waiting && route !== 'preferences' ? <PageSkeleton /> : <Page />}</Suspense></ErrorBoundary>
             </motion.div>
           </AnimatePresence>
         </div>
       </main>
 
       {/* Mobile bottom navigation */}
-      <nav aria-label="App" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur-md border-t border-line pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label="App" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur-md border-t border-line pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <ul className="grid grid-cols-5 h-[64px]">
           {MOBILE_PRIMARY.map(r => { const n = NAV.find(x => x.route === r)!; const on = route === r; return (
             <li key={r}><button onClick={() => navigate(r)} aria-current={on ? 'page' : undefined} className={cx('relative w-full h-full flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors', on ? 'text-ink' : 'text-muted')}>
@@ -98,6 +97,7 @@ export default function AppShell({ route }: { route: AppRoute }) {
         </ul>
       </nav>
 
+      <Reminders /><Welcome /><GuestOffer />
       <MoreSheet open={more} onClose={() => setMore(false)} route={route} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
     </div>
@@ -133,15 +133,24 @@ function ThemeToggle() {
 
 function SidebarFooter() {
   const s = useSettings()
-  const account = useAccount()
-  const where = account.status === 'signed-in' ? 'Synced to your account' : account.status === 'offline' ? 'Offline: saved on this device' : 'Saved on this device'
   return (
     <div className="flex items-center gap-2 pt-3 mt-3 border-t border-line">
       <div className="size-8 rounded-full bg-accent-soft text-accent grid place-items-center text-[13px] font-semibold">{(s.name || 'Y').slice(0, 1).toUpperCase()}</div>
-      <div className="min-w-0 flex-1"><p className="text-[13px] font-medium truncate">{s.name || 'You'}</p><p className="text-[11.5px] text-faint truncate">{where}</p></div>
+      <div className="min-w-0 flex-1"><p className="text-[13px] font-medium truncate">{s.name || 'You'}</p><SyncLine className="text-[11.5px]" /></div>
       <ThemeToggle />
     </div>
   )
+}
+
+/** Only when something needs saying: nothing loaded yet, or a decision is waiting. */
+function AccountBanner() {
+  const account = useAccount(), s = useSync(), waiting = useWaitingWork()
+  if (account.status === 'guest' && waiting > 0) return <button className="mb-5 w-full text-left rounded-[12px] bg-warning-soft px-4 py-3 text-[13.5px] text-warning font-medium" onClick={() => navigate('preferences')}>{waiting === 1 ? '1 change' : `${waiting} changes`} made in an account {waiting === 1 ? 'is' : 'are'} waiting on this device. Sign in to save {waiting === 1 ? 'it' : 'them'}.</button>
+  if (account.status === 'connecting') return <p className="mb-5 text-[13.5px] text-muted" role="status">Signing you in…</p>
+  if (account.status !== 'signed-in') return null
+  if (!s.loaded) return <p className="mb-5 rounded-[12px] bg-surface-2 px-4 py-3 text-[13.5px] text-ink-2" role="status">{s.status === 'offline' ? "Can't reach your account, so your planner isn't on this device yet. What you add now is kept here and saved as soon as it's back." : 'Loading your planner from your account…'}</p>
+  if (s.conflicts.length || s.problems.length) return <button className="mb-5 w-full text-left rounded-[12px] bg-warning-soft px-4 py-3 text-[13.5px] text-warning font-medium" onClick={() => navigate('preferences')}>{s.conflicts.length ? `${s.conflicts.length === 1 ? 'Something was' : 'Some things were'} changed on two devices. Choose what to keep.` : "Some changes couldn't be saved to your account. See why."}</button>
+  return <div className="lg:hidden mb-4 empty:hidden">{s.status === 'offline' && <SyncLine />}</div>
 }
 
 /** Live timer chip, visible on every page while a session is running. */
@@ -162,6 +171,7 @@ function TimerPill({ compact }: { compact: boolean }) {
 }
 
 function MoreSheet({ open, onClose, route }: { open: boolean; onClose: () => void; route: AppRoute }) {
+  useBack(open, onClose)
   return (
     <AnimatePresence>
       {open && (
@@ -181,12 +191,20 @@ function MoreSheet({ open, onClose, route }: { open: boolean; onClose: () => voi
   )
 }
 
+/** Back closes it. */
+function useBack(open: boolean, onClose: () => void) {
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
+  useEffect(() => open ? holdBack(() => { close.current(); return true }) : undefined, [open])
+}
+
 /** ⌘K search across every collection plus page jumps. */
 function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const tasks = useCollection('tasks'), subjects = useCollection('subjects'), events = useCollection('events'), sessions = useCollection('sessions'), goals = useCollection('goals'), slots = useCollection('timetable')
   const input = useRef<HTMLInputElement>(null)
+  useBack(open, onClose)
   useEffect(() => { if (open) { setQ(''); setSel(0); setTimeout(() => input.current?.focus(), 20) } }, [open])
   const results = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -222,20 +240,18 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
             }}>
             <div className="flex items-center gap-3 px-4 h-14 border-b border-line">
               <Search size={18} className="text-muted" />
-              <input ref={input} value={q} onChange={e => setQ(e.target.value)} placeholder="Search tasks, subjects, events… or jump to a page" aria-label="Search" className="flex-1 bg-transparent outline-none text-[15px] placeholder:text-faint" />
+              <input ref={input} value={q} onChange={e => setQ(e.target.value)} placeholder="Search tasks, subjects, events… or jump to a page" aria-label="Search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={results.length ? `palette-${sel}` : undefined} className="flex-1 bg-transparent outline-none text-[15px] placeholder:text-faint" />
               <span className="kbd">Esc</span>
             </div>
-            <ul className="max-h-[50vh] overflow-y-auto p-2 scrollbar-thin" role="listbox">
-              {results.length === 0 && <li className="px-3 py-8 text-center text-muted text-[14px]">No matches for “{q}”.</li>}
+            {results.length === 0 && <p className="px-3 py-8 text-center text-muted text-[14px]" role="status">No matches for “{q}”.</p>}
+            <div id="palette-list" className="max-h-[50vh] overflow-y-auto p-2 scrollbar-thin" role="listbox" aria-label="Results">
               {results.map((r, i) => (
-                <li key={r.kind + r.title + i} role="option" aria-selected={i === sel}>
-                  <button onMouseEnter={() => setSel(i)} onClick={() => go(i)} className={cx('w-full flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-left', i === sel ? 'bg-surface-2' : '')}>
-                    <span className="w-[72px] flex-none text-[11px] font-medium text-faint uppercase tracking-wide">{r.kind}</span>
-                    <span className="flex-1 min-w-0"><span className="block truncate text-[14px] font-medium">{r.title}</span>{r.meta && <span className="block truncate text-[12.5px] text-muted">{r.meta}</span>}</span>
-                  </button>
-                </li>
+                <button key={r.kind + r.title + i} id={`palette-${i}`} role="option" aria-selected={i === sel} tabIndex={-1} onMouseEnter={() => setSel(i)} onClick={() => go(i)} className={cx('w-full flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-left', i === sel && 'bg-surface-2')}>
+                  <span className="w-[72px] flex-none text-[11px] font-medium text-faint uppercase tracking-wide">{r.kind}</span>
+                  <span className="flex-1 min-w-0"><span className="block truncate text-[14px] font-medium">{r.title}</span>{r.meta && <span className="block truncate text-[12.5px] text-muted">{r.meta}</span>}</span>
+                </button>
               ))}
-            </ul>
+            </div>
           </motion.div>
         </div>
       )}

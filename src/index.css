@@ -13,8 +13,8 @@
   /* ink */
   --ink: #1b1916;
   --ink-2: #44403a;
-  --muted: #6b655d;
-  --faint: #8d867c;
+  --muted: #625c54;
+  --faint: #716a60;
   /* lines */
   --line: rgba(27, 25, 22, 0.09);
   --line-strong: rgba(27, 25, 22, 0.16);
@@ -25,10 +25,10 @@
   --accent-soft: rgba(52, 69, 232, 0.09);
   --accent-line: rgba(52, 69, 232, 0.28);
   /* status */
-  --success: #1d7f55;
+  --success: #17694a;
   --success-soft: rgba(29, 127, 85, 0.1);
-  --warning: #a8670d;
-  --warning-soft: rgba(168, 103, 13, 0.11);
+  --warning: #87530a;
+  --warning-soft: rgba(168, 103, 13, 0.1);
   --danger: #c2392f;
   --danger-soft: rgba(194, 57, 47, 0.09);
   /* depth */
@@ -49,7 +49,7 @@
   --ink: #f1eee8;
   --ink-2: #cfcac2;
   --muted: #9c968d;
-  --faint: #7e786f;
+  --faint: #928c82;
   --line: rgba(255, 255, 255, 0.07);
   --line-strong: rgba(255, 255, 255, 0.13);
   --accent: #8592ff;
@@ -94,7 +94,7 @@
   --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
-  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Instrument Serif", ui-serif, Georgia, serif;
   --shadow-xs: var(--shadow-xs);
   --shadow-sm: var(--shadow-sm);
@@ -121,9 +121,13 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: clip;
+  overflow-wrap: anywhere;   /* a pasted link has no spaces and would stretch the page */
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);   /* the notch of a phone held sideways */
 }
 ::selection { background: var(--accent-soft); color: var(--ink); }
 :focus-visible { outline: none; box-shadow: var(--ring); border-radius: 8px; }
+/* the page area only takes focus so screen readers start there; it isn't a control */
+main:focus-visible { box-shadow: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
 input, select, textarea { font-size: 16px; }
 @media (min-width: 768px) { input, select, textarea { font-size: 14.5px; } }
@@ -152,10 +156,13 @@ textarea.field { height: auto; padding: 10px 12px; resize: vertical; }
 
 /* custom checkbox used for task completion */
 .check {
+  position: relative;
   appearance: none; -webkit-appearance: none; width: 20px; height: 20px; flex: none; border-radius: 7px;
   border: 1.5px solid var(--line-strong); background: var(--surface); display: inline-grid; place-items: center; cursor: pointer;
   transition: background .2s var(--ease-out-expo), border-color .2s, transform .2s var(--ease-out-expo);
 }
+/* A finger needs more room than the box shows. */
+.check::before { content: ''; position: absolute; inset: -11px; }
 .check:hover { border-color: var(--accent); }
 .check:active { transform: scale(.88); }
 .check:checked { background: var(--accent); border-color: var(--accent); }

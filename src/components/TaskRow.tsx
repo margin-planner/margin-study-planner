@@ -1,9 +1,11 @@
 import { memo } from 'react'
 import { motion } from 'motion/react'
-import { CalendarClock, Flag } from 'lucide-react'
+import { CalendarClock, Flag, Repeat2, Timer } from 'lucide-react'
 import type { Subject, Task } from '../types'
 import { tasksService } from '../services'
-import { relativeDay, today, formatTime } from '../lib/date'
+import { formatDuration, relativeDay, relativeDayInline, today, formatTime } from '../lib/date'
+import { describeRepeat } from '../lib/recurrence'
+import { useSettings } from '../state/settings'
 import { SampleTag, SubjectDot, cx } from './ui'
 import { toast } from './ui/Toast'
 import { ease } from '../lib/motion'
@@ -15,10 +17,10 @@ export const priorityStyle: Record<Task['priority'], string> = {
 /** One task line. Completing it animates the check, strikes the title and offers Undo. */
 export const TaskRow = memo(function TaskRow({ task, subject, onOpen, compact }: { task: Task; subject?: Subject; onOpen?: (t: Task) => void; compact?: boolean }) {
   const overdue = !task.completed && !!task.dueDate && task.dueDate < today()
+  const { timeFormat } = useSettings()
   const toggle = async () => {
-    const next = !task.completed
-    await tasksService.setCompleted(task.id, next)
-    if (next) toast(`Completed “${task.title}”`, { label: 'Undo', run: () => { void tasksService.setCompleted(task.id, false) } })
+    const next = !task.completed, again = await tasksService.setCompleted(task.id, next)
+    if (next) toast(`Completed “${task.title}”${again ? `. Next one: ${relativeDayInline(again)}` : ''}`, { label: 'Undo', run: () => { void tasksService.setCompleted(task.id, false) } })
   }
   return (
     <motion.li layout="position" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -12, transition: { duration: 0.2 } }} transition={{ duration: 0.28, ease }}
@@ -32,8 +34,10 @@ export const TaskRow = memo(function TaskRow({ task, subject, onOpen, compact }:
         {!compact && (
           <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-muted">
             {subject && <span className="inline-flex items-center gap-1.5"><SubjectDot color={subject.color} className="size-2" />{subject.name}</span>}
-            {task.dueDate && <span className={cx('inline-flex items-center gap-1', overdue && 'text-danger font-medium')}><CalendarClock size={12} />{relativeDay(task.dueDate)}{task.dueTime ? ` · ${formatTime(task.dueTime)}` : ''}</span>}
+            {task.dueDate && <span className={cx('inline-flex items-center gap-1', overdue && 'text-danger font-medium')}><CalendarClock size={12} />{relativeDay(task.dueDate)}{task.dueTime ? ` · ${formatTime(task.dueTime, timeFormat)}` : ''}</span>}
             <span className={cx('inline-flex items-center gap-1 capitalize', priorityStyle[task.priority])}><Flag size={11} />{task.priority}</span>
+            {task.estimateMinutes && <span className="inline-flex items-center gap-1"><Timer size={11} />{formatDuration(task.estimateMinutes)}</span>}
+            {task.repeat && <span className="inline-flex items-center gap-1"><Repeat2 size={12} />{describeRepeat(task.repeat)}</span>}
             {task.origin === 'sample' && <SampleTag />}
           </span>
         )}

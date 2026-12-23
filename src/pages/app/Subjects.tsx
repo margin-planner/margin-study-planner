@@ -16,7 +16,7 @@ import type { Subject, Task } from '../../types'
 export default function Subjects() {
   const subjects = useCollection('subjects'), tasks = useCollection('tasks'), sessions = useCollection('sessions')
   const [form, setForm] = useState<{ open: boolean; subject?: Subject | null }>({ open: false })
-  const [detail, setDetail] = useState<string | null>(null)
+  const [detail, setDetail] = useState<string | null>(null), [shown, setShown] = useState(30)
   const [taskForm, setTaskForm] = useState<{ open: boolean; task?: Task | null; subjectId?: string }>({ open: false })
   const [confirm, setConfirm] = useState<Subject | null>(null)
   const rows = useMemo(() => subjects.map(s => ({ s, p: subjectProgress(s, tasks, sessions) })), [subjects, tasks, sessions])
@@ -29,10 +29,10 @@ export default function Subjects() {
     <div>
       <PageHeader title="Subjects" description={`${subjects.length} subject${subjects.length === 1 ? '' : 's'} this term`} actions={<Button icon={<Plus size={16} />} onClick={() => setForm({ open: true })}>New subject</Button>} />
       {subjects.length === 0 ? <Card><EmptyState icon={<BookOpen size={20} />} title="No subjects yet" body="Add the courses you're taking to organise tasks, timetable and study time." action={<Button onClick={() => setForm({ open: true })} icon={<Plus size={15} />}>New subject</Button>} /></Card> : (
-        <motion.ul variants={stagger(0.05)} initial="hidden" animate="show" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <motion.ul variants={stagger(0.05)} initial="hidden" animate="show" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {rows.map(({ s, p }) => (
             <motion.li key={s.id} variants={fadeUp} layout>
-              <button onClick={() => setDetail(s.id)} className="card w-full h-full text-left p-5 group relative overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow] duration-300 ease-[var(--ease-out-expo)]">
+              <button onClick={() => { setShown(30); setDetail(s.id) }} className="card w-full h-full text-left p-5 group relative overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-[transform,box-shadow] duration-300 ease-[var(--ease-out-expo)]">
                 <span className="absolute inset-x-0 top-0 h-1" style={{ background: s.color }} />
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -64,7 +64,8 @@ export default function Subjects() {
             </div>
             <section>
               <div className="flex items-center justify-between mb-1"><h3 className="text-[14px] font-semibold">Tasks</h3><Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={() => setTaskForm({ open: true, subjectId: current.id })}>Add task</Button></div>
-              {ownTasks.length === 0 ? <p className="text-[13.5px] text-muted py-3">No tasks for this subject yet.</p> : <ul className="-mx-3"><AnimatePresence initial={false}>{ownTasks.map(t => <TaskRow key={t.id} task={t} subject={current} onOpen={task => setTaskForm({ open: true, task })} />)}</AnimatePresence></ul>}
+              {ownTasks.length === 0 ? <p className="text-[13.5px] text-muted py-3">No tasks for this subject yet.</p> : <ul className="-mx-3"><AnimatePresence initial={false}>{ownTasks.slice(0, shown).map(t => <TaskRow key={t.id} task={t} subject={current} onOpen={task => setTaskForm({ open: true, task })} />)}</AnimatePresence></ul>}
+              {ownTasks.length > shown && <button className="min-h-8 text-[13px] font-medium text-accent" onClick={() => setShown(n => n + 100)}>Show more ({ownTasks.length - shown} left)</button>}
             </section>
             <section>
               <h3 className="text-[14px] font-semibold mb-2">Recent study</h3>

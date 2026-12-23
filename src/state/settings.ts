@@ -17,26 +17,34 @@ export const defaultSettings: Settings = {
   sampleDataLoaded: false,
 }
 
+/* ---------------- where they are kept ---------------- */
+/** Guests: this browser. Signed in: the account's area, through the sync engine. */
+export interface SettingsHome { getSettings(): Settings | null; setSettings(s: Settings): void; getTimer(): ActiveTimer | null; setTimer(t: ActiveTimer | null): void }
+export const guestHome: SettingsHome = {
+  getSettings: () => driver.get<Settings>('settings'), setSettings: s => driver.set('settings', s),
+  getTimer: () => driver.get<ActiveTimer>('timer'), setTimer: t => { if (t) driver.set('timer', t); else driver.remove('timer') },
+}
+let home = guestHome
+
 /* ---------------- settings ---------------- */
-let settings: Settings = { ...defaultSettings, ...(driver.get<Settings>('settings') ?? {}) }
-settings.notifications = { ...defaultSettings.notifications, ...settings.notifications }
+const complete = (s: Settings | null): Settings => ({ ...defaultSettings, ...s, notifications: { ...defaultSettings.notifications, ...s?.notifications } })
+let settings: Settings = complete(home.getSettings())
 const sListeners = new Set<() => void>()
-/** Extra place settings are saved to (the user's account when signed in). */
-let settingsSink: ((s: Settings) => void) | null = null
-export const setSettingsSink = (fn: ((s: Settings) => void) | null) => { settingsSink = fn }
 
 export const getSettings = () => settings
 export function updateSettings(patch: Partial<Settings>) {
   settings = { ...settings, ...patch }
-  driver.set('settings', settings)
-  settingsSink?.(settings)
-  applyAppearance()
-  sListeners.forEach(f => f())
+  home.setSettings(settings)
+  showSettings()
 }
-/** Replace all settings without echoing them back to the account (used after loading them from it). */
-export function replaceSettings(next: Settings) {
-  settings = { ...defaultSettings, ...next, notifications: { ...defaultSettings.notifications, ...next.notifications } }
-  driver.set('settings', settings)
+/** Read settings and timer again (another tab or device changed them, or someone signed in or out). */
+export function reloadSettings(from: SettingsHome = home) {
+  home = from
+  settings = complete(home.getSettings()); timer = home.getTimer()
+  showSettings(); tListeners.forEach(f => f())
+}
+function showSettings() {
+  driver.set('look', { theme: settings.theme })   // read by index.html before the first paint; nothing personal
   applyAppearance()
   sListeners.forEach(f => f())
 }
@@ -59,23 +67,21 @@ mq?.addEventListener?.('change', () => { if (settings.theme === 'system') { appl
 rmq?.addEventListener?.('change', () => { applyAppearance(); sListeners.forEach(f => f()) })
 
 /* ---------------- focus timer ---------------- */
-let timer: ActiveTimer | null = driver.get<ActiveTimer>('timer')
+let timer: ActiveTimer | null = home.getTimer()
 const tListeners = new Set<() => void>()
-let timerSink: ((t: ActiveTimer | null) => void) | null = null
-export const setTimerSink = (fn: ((t: ActiveTimer | null) => void) | null) => { timerSink = fn }
-const storeTimer = (t: ActiveTimer | null) => { timer = t; if (t) driver.set('timer', t); else driver.remove('timer'); tListeners.forEach(f => f()) }
-const setTimer = (t: ActiveTimer | null) => { storeTimer(t); timerSink?.(t) }
-/** Replace the timer without echoing it back to the account. */
-export const replaceTimer = (t: ActiveTimer | null) => storeTimer(t)
+const setTimer = (t: ActiveTimer | null) => { timer = t; home.setTimer(t); tListeners.forEach(f => f()) }
+export const getTimer = () => timer
 
 export const timerElapsed = (t: ActiveTimer | null = timer) => !t ? 0 : t.accumulated + (t.running && t.startedAt ? (Date.now() - t.startedAt) / 1000 : 0)
 export const timerActions = {
   start(sessionId: string, already = 0) { setTimer({ sessionId, running: true, startedAt: Date.now(), accumulated: already }) },
   pause() { if (timer?.running) setTimer({ ...timer, running: false, startedAt: null, accumulated: timerElapsed() }) },
   resume() { if (timer && !timer.running) setTimer({ ...timer, running: true, startedAt: Date.now() }) },
-  /** Stop and return the seconds studied. */
-  stop() { const s = timerElapsed(); setTimer(null); return s },
+  /** Forget the timer. Save its time first: see finishSession in services. */
+  clear() { setTimer(null) },
 }
 export function useTimer() {
   return useSyncExternalStore(cb => { tListeners.add(cb); return () => tListeners.delete(cb) }, () => timer, () => timer)
 }
+
+if (typeof addEventListener !== 'undefined') addEventListener('storage', e => { if (e.key && /:(settings|timer)$/.test(e.key)) reloadSettings() })

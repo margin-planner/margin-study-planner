@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion, useMotionValueEvent, useScroll } from 'motion/react'
 import { ArrowRight, Menu, Minus, Moon, Plus, Sun, X } from 'lucide-react'
 import { navigate } from '../../lib/router'
@@ -29,6 +29,14 @@ export default function Landing() {
     document.documentElement.dataset.motion = motionOK ? 'full' : 'reduce'
     return () => applyAppearance()
   }, [motionOK, settings])
+  // First the part people see; everything below follows as soon as that is on screen (or they start scrolling).
+  const [rest, setRest] = useState(false)
+  useEffect(() => {
+    const show = () => startTransition(() => setRest(true)), t = setTimeout(show, matchMedia('(max-width: 767px)').matches ? 1200 : 300)
+    addEventListener('scroll', show, { once: true, passive: true }); addEventListener('pointerdown', show, { once: true }); addEventListener('keydown', show, { once: true })
+    return () => { clearTimeout(t); removeEventListener('scroll', show); removeEventListener('pointerdown', show); removeEventListener('keydown', show) }
+  }, [])
+  useEffect(() => { if (rest) ScrollTrigger.refresh() }, [rest])
   useEffect(() => (motionOK ? startSmoothScroll() : undefined), [motionOK])
   useEffect(() => {
     document.title = 'Margin — the calm study planner'
@@ -42,6 +50,7 @@ export default function Landing() {
     <div className="bg-bg text-ink overflow-x-clip">
       <Nav />
       <Hero motionOK={motionOK} />
+      {rest && <>
       <Manifesto motionOK={motionOK} />
       <HowItWorks motionOK={motionOK} />
       <Showcase motionOK={motionOK} />
@@ -49,6 +58,7 @@ export default function Landing() {
       <Benefits motionOK={motionOK} />
       <Faq motionOK={motionOK} />
       <FinalCta motionOK={motionOK}><Footer motionOK={motionOK} /></FinalCta>
+      </>}
     </div>
     </MotionConfig>
   )
@@ -68,7 +78,7 @@ function Nav() {
   const go = (id: string) => { setMenu(false); scrollToSection(id) }
   return (
     <motion.header initial={{ y: -24, opacity: 0 }} animate={{ y: hidden ? -80 : 0, opacity: 1 }} transition={{ duration: 0.5, ease }}
-      className={cx('fixed top-0 inset-x-0 z-50 transition-[background,border-color] duration-300', scrolled ? 'bg-bg/95 border-b border-line' : 'border-b border-transparent')}>
+      className={cx('fixed top-0 inset-x-0 z-50 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] transition-[background,border-color] duration-300', scrolled ? 'bg-bg/95 border-b border-line' : 'border-b border-transparent')}>
       <div className="mx-auto max-w-[1280px] px-5 sm:px-8 h-16 flex items-center gap-6">
         <button onClick={() => scrollToSection()} aria-label="Margin, back to top"><Logo /></button>
         <nav aria-label="Sections" className="hidden md:block mx-auto" onMouseLeave={() => setHover(null)}>
@@ -103,9 +113,9 @@ function Nav() {
 
 /* ---------- FAQ ---------- */
 const FAQS = [
-  ['Is Margin free?', 'Yes. Everything on this page works today, with no account and no payment.'],
-  ['Where is my data stored?', 'In your browser’s storage on this device. Nothing is sent to a server. You can export it as JSON from Settings at any time.'],
-  ['Will it sync across devices?', 'Not yet. The app is built so an account and sync can be added later without changing how it works.'],
+  ['Is Margin free?', 'Yes. Everything on this page works today, without paying and without an account.'],
+  ['Where is my data stored?', 'Without an account, only in this browser: your plans never leave your device. If you choose to sign in, they are also saved in your account, which only you can open. You can download everything from Settings at any time.'],
+  ['Will it sync across devices?', 'Yes, if you sign in with your email under Settings. Your planner keeps working offline and catches up when you are back online. Signing in is optional.'],
   ['What’s the sample data?', 'A realistic demo term loads on your first visit so you can explore. Every sample item is labelled, and one button in Settings removes them all.'],
   ['Does it work on my phone?', 'Yes. The app has its own mobile navigation, a touch-friendly timetable and calendar, and readable charts on small screens.'],
   ['Can I turn the animations down?', 'Yes. Press “Reduce motion” at the bottom of the first screen or in the footer, and the 3D scene becomes a still illustration. Inside the planner, animations follow your device’s reduced-motion setting, and you can change that in Settings.'],
@@ -152,11 +162,12 @@ function Footer({ motionOK }: { motionOK: boolean }) {
           <div key={c.title}><p className="text-[13px] font-semibold mb-3">{c.title}</p><ul className="space-y-2">{c.links.map(([l, r]) => <li key={r}><button onClick={() => navigate(r)} className="text-[14px] text-bg/60 hover:text-bg transition-colors">{l}</button></li>)}</ul></div>
         ))}
       </div>
-      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 py-6 border-t border-bg/10 flex flex-wrap gap-4 justify-between text-[12.5px] text-bg/50">
+      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 py-6 border-t border-bg/10 flex flex-wrap gap-4 justify-between text-[12.5px] text-bg/70">
         <span>© {new Date().getFullYear()} Margin. A student project.</span>
         <span className="flex gap-5">
           <button onClick={() => setLandingMotion(!motionOK)} className="hover:text-bg">{motionOK ? 'Reduce motion' : 'Turn animations on'}</button>
-          <button onClick={() => navigate('preferences')} className="hover:text-bg">Settings & data</button>
+          <button onClick={() => navigate('preferences')} className="min-h-6 hover:text-bg">Settings & data</button>
+          <a href="./privacy.html" className="min-h-6 hover:text-bg">Privacy</a>
         </span>
       </div>
     </footer>

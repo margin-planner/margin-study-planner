@@ -1,20 +1,23 @@
-import { lazy, Suspense } from 'react'
+import { Suspense, useMemo, type ComponentType } from 'react'
 import { MotionConfig } from 'motion/react'
-import { useRoute } from './lib/router'
+import { useRoute, type AppRoute } from './lib/router'
+import { page } from './lib/pages'
 import { useSettings, reducedMotion } from './state/settings'
 import { Toaster } from './components/ui/Toast'
-
-const Landing = lazy(() => import('./pages/landing/Landing'))
-const AppShell = lazy(() => import('./layouts/AppShell'))
+import { ErrorBoundary } from './components/ErrorBoundary'
+import { NotFound } from './pages/NotFound'
 
 export default function App() {
-  const route = useRoute()
+  const route = useRoute(), kind = route === 'home' || route === 'missing' ? route : 'app'
+  const Frame = useMemo(() => kind === 'home' ? page('landing') : kind === 'app' ? page('shell') : NotFound, [kind]) as ComponentType<{ route?: AppRoute }>
   useSettings() // re-render when motion preference changes
   return (
     <MotionConfig reducedMotion={reducedMotion() ? 'always' : 'never'}>
-      <Suspense fallback={<div className="boot">Margin</div>}>
-        {route === 'home' ? <Landing /> : <AppShell route={route} />}
-      </Suspense>
+      <ErrorBoundary resetKey={route}>
+        <Suspense fallback={<div className="boot">Margin</div>}>
+          {kind === 'app' ? <Frame route={route as AppRoute} /> : <Frame />}
+        </Suspense>
+      </ErrorBoundary>
       <Toaster />
     </MotionConfig>
   )

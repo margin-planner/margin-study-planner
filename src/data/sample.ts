@@ -1,4 +1,5 @@
 import type { CalendarEvent, Goal, StudySession, Subject, Task, TimetableSlot } from '../types'
+import { SUBJECT_COLORS } from './colors'
 import { addDaysStr, today, toDateStr, addDays, startOfWeek } from '../lib/date'
 
 /**
@@ -7,7 +8,6 @@ import { addDaysStr, today, toDateStr, addDays, startOfWeek } from '../lib/date'
  * Dates are generated relative to today so the demo always looks current.
  */
 
-export const SUBJECT_COLORS = ['#3445e8', '#0f8f7e', '#d0652a', '#b8407a', '#7458e8', '#2b86c9', '#a98a12', '#4f6b2c'] as const
 
 const stamp = (id: string) => ({ id, origin: 'sample' as const, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
 
